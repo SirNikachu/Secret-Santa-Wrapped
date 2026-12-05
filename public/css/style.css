@@ -1,0 +1,157 @@
+/* Secret Santa Wrapped: bold, year-in-review story style. */
+:root {
+  --ink: #14072b;
+  --night: #12082a;
+  --night-2: #1d0f40;
+  --cream: #fff4e3;
+  --red: #ff2e4d;
+  --pink: #ff7ac6;
+  --mint: #3dffc5;
+  --gold: #ffcc33;
+  --violet: #6b2bff;
+  --sky: #47c8ff;
+  --orange: #ff7a2e;
+  --muted: rgba(255, 244, 227, 0.62);
+  --line: rgba(255, 244, 227, 0.14);
+  --radius: 22px;
+  --font: 'Segoe UI', system-ui, -apple-system, 'Helvetica Neue', Arial, sans-serif;
+  --display: 'Segoe UI Black', 'Arial Black', 'Segoe UI', system-ui, sans-serif;
+}
+* { box-sizing: border-box; }
+html, body { margin: 0; min-height: 100%; }
+body {
+  font-family: var(--font);
+  background: var(--night);
+  color: var(--cream);
+  -webkit-font-smoothing: antialiased;
+  -webkit-tap-highlight-color: transparent;
+}
+button, input, select { font: inherit; color: inherit; }
+button { cursor: pointer; }
+img { display: block; }
+.hidden { display: none !important; }
+.muted { color: var(--muted); }
+.display { font-family: var(--display); font-weight: 900; letter-spacing: -0.035em; line-height: 0.92; }
+.center { text-align: center; }
+.row { display: flex; gap: 10px; align-items: center; }
+.wrap { flex-wrap: wrap; }
+.grow { flex: 1; }
+
+/* ---------- avatars ---------- */
+.av {
+  --s: 48px;
+  width: var(--s); height: var(--s);
+  border-radius: 50%;
+  flex: none;
+  overflow: hidden;
+  display: grid; place-items: center;
+  font-family: var(--display); font-weight: 900;
+  font-size: calc(var(--s) * 0.42);
+  color: var(--ink);
+  background: var(--gold);
+  box-shadow: 0 0 0 3px rgba(0, 0, 0, 0.18);
+  position: relative;
+}
+.av img { width: 100%; height: 100%; object-fit: cover; }
+.av.sq { border-radius: 24%; }
+
+/* ---------- buttons / inputs ---------- */
+.btn {
+  border: 0;
+  border-radius: 999px;
+  padding: 14px 22px;
+  font-weight: 800;
+  background: var(--cream);
+  color: var(--ink);
+  transition: transform 0.12s ease, opacity 0.2s;
+  display: inline-flex; align-items: center; justify-content: center; gap: 8px;
+}
+.btn:active { transform: scale(0.96); }
+.btn:disabled { opacity: 0.35; cursor: not-allowed; }
+.btn.big { padding: 18px 26px; font-size: 1.1rem; width: 100%; }
+.btn.red { background: var(--red); color: #fff; }
+.btn.mint { background: var(--mint); color: var(--ink); }
+.btn.gold { background: var(--gold); color: var(--ink); }
+.btn.pink { background: var(--pink); color: var(--ink); }
+.btn.violet { background: var(--violet); color: #fff; }
+.btn.ghost { background: transparent; color: var(--cream); box-shadow: inset 0 0 0 2px var(--line); }
+.btn.small { padding: 8px 14px; font-size: 0.88rem; }
+.btn.danger { background: transparent; color: #ff8a9c; box-shadow: inset 0 0 0 2px rgba(255, 46, 77, 0.5); }
+input[type='text'], input[type='password'], input[type='tel'], select {
+  width: 100%;
+  border: 2px solid var(--line);
+  background: rgba(255, 255, 255, 0.06);
+  border-radius: 14px;
+  padding: 13px 14px;
+  outline: none;
+}
+input:focus, select:focus { border-color: var(--mint); }
+select option { color: #000; }
+
+.chip {
+  display: inline-flex; align-items: center; gap: 6px;
+  border-radius: 999px; padding: 4px 10px;
+  font-size: 0.78rem; font-weight: 800;
+  background: rgba(255, 255, 255, 0.1);
+}
+.chip.ok { background: var(--mint); color: var(--ink); }
+.chip.warn { background: var(--gold); color: var(--ink); }
+.chip.bad { background: var(--red); color: #fff; }
+
+.card {
+  background: var(--night-2);
+  border-radius: var(--radius);
+  padding: 18px;
+  box-shadow: inset 0 0 0 1px var(--line);
+}
+
+/* ---------- toast ---------- */
+#toast {
+  position: fixed; left: 50%; bottom: 24px; transform: translate(-50%, 140%);
+  background: var(--cream); color: var(--ink);
+  padding: 12px 18px; border-radius: 16px; font-weight: 700;
+  max-width: min(92vw, 520px); text-align: center;
+  z-index: 999; transition: transform 0.3s cubic-bezier(0.2, 1.4, 0.4, 1);
+  box-shadow: 0 12px 40px rgba(0, 0, 0, 0.4);
+}
+#toast.show { transform: translate(-50%, 0); }
+#toast.err { background: var(--red); color: #fff; }
+
+/* ---------- connection pill ---------- */
+#conn {
+  position: fixed; top: 10px; left: 50%; transform: translateX(-50%);
+  z-index: 998; background: var(--red); color: #fff; font-weight: 800; font-size: 0.8rem;
+  padding: 6px 12px; border-radius: 999px;
+}
+
+/* ---------- motion ---------- */
+@keyframes rise { from { opacity: 0; transform: translateY(40px) scale(0.97); } to { opacity: 1; transform: none; } }
+@keyframes pop { 0% { transform: scale(0.3) rotate(-8deg); opacity: 0; } 60% { transform: scale(1.08) rotate(2deg); opacity: 1; } 100% { transform: none; } }
+@keyframes drift { 0%, 100% { transform: translate(0, 0) rotate(0); } 50% { transform: translate(3%, -4%) rotate(14deg); } }
+@keyframes spin { to { transform: rotate(360deg); } }
+@keyframes wiggle { 0%, 100% { transform: rotate(0); } 25% { transform: rotate(-5deg) scale(1.03); } 75% { transform: rotate(5deg) scale(1.03); } }
+@keyframes pulse { 0%, 100% { transform: scale(1); } 50% { transform: scale(1.06); } }
+.rise { animation: rise 0.7s cubic-bezier(0.2, 0.9, 0.3, 1) both; animation-delay: var(--d, 0s); }
+.pop { animation: pop 0.7s cubic-bezier(0.2, 0.9, 0.3, 1.2) both; animation-delay: var(--d, 0s); }
+
+.reduce-motion *, .reduce-motion *::before, .reduce-motion *::after {
+  animation-duration: 0.001s !important; animation-delay: 0s !important;
+  transition-duration: 0.001s !important;
+}
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after { animation-duration: 0.001s !important; animation-delay: 0s !important; transition-duration: 0.001s !important; }
+}
+
+/* ---------- Wrapped shapes ---------- */
+.shapes { position: absolute; inset: 0; overflow: hidden; pointer-events: none; z-index: 0; }
+.shape { position: absolute; border-radius: 50%; animation: drift 14s ease-in-out infinite; }
+.shape.ring { background: transparent !important; border: solid currentColor; }
+.shape.sq { border-radius: 18%; }
+.shape.star {
+  border-radius: 0;
+  clip-path: polygon(50% 0, 61% 35%, 98% 35%, 68% 57%, 79% 91%, 50% 70%, 21% 91%, 32% 57%, 2% 35%, 39% 35%);
+}
+.layer { position: relative; z-index: 1; }
+
+canvas.fx { position: fixed; inset: 0; pointer-events: none; z-index: 50; }
+canvas.snow { z-index: 0; }

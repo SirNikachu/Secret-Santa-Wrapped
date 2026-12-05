@@ -1,0 +1,41 @@
+/* Host controls: deliberately "control room" looking so nobody mistakes it for the player screen. */
+body { background: #0b0518; }
+.wrap-host { max-width: 640px; margin: 0 auto; padding: 0 16px 60px; }
+.topbar {
+  position: sticky; top: 0; z-index: 10; background: #0b0518;
+  display: flex; align-items: center; gap: 10px; padding: 14px 16px; margin: 0 -16px 14px;
+  border-bottom: 2px dashed rgba(255, 204, 51, 0.5);
+}
+.topbar .tag { background: var(--gold); color: var(--ink); font-weight: 900; font-size: 0.72rem; letter-spacing: 0.12em; padding: 4px 8px; border-radius: 6px; }
+.topbar h1 { font-size: 1.05rem; margin: 0; flex: 1; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.phase { display: flex; gap: 4px; margin-bottom: 14px; }
+.phase span { flex: 1; text-align: center; font-size: 0.72rem; font-weight: 900; text-transform: uppercase; letter-spacing: 0.06em; padding: 7px 0; border-radius: 8px; background: rgba(255,255,255,0.06); color: var(--muted); }
+.phase span.on { background: var(--gold); color: var(--ink); }
+.phase span.done { color: var(--mint); }
+.sec { margin: 18px 0 10px; font-size: 0.78rem; font-weight: 900; letter-spacing: 0.14em; text-transform: uppercase; color: var(--gold); }
+.stats { display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; }
+.stat { background: var(--night-2); border-radius: 16px; padding: 12px; text-align: center; }
+.stat b { display: block; font-family: var(--display); font-size: 1.8rem; }
+.stat span { font-size: 0.75rem; color: var(--muted); font-weight: 700; }
+.person { display: flex; align-items: center; gap: 12px; padding: 10px; border-radius: 16px; background: var(--night-2); margin-bottom: 8px; }
+.person .av { cursor: pointer; }
+.person .meta { flex: 1; min-width: 0; }
+.person .meta b { display: block; }
+.person .chips { display: flex; gap: 4px; flex-wrap: wrap; margin-top: 4px; }
+.person select { width: 58px; flex: none; padding: 8px 6px; font-size: 0.85rem; }
+.warnbox { background: rgba(255, 204, 51, 0.12); border: 2px solid var(--gold); border-radius: 16px; padding: 12px 14px; font-weight: 600; }
+.errbox { background: rgba(255, 46, 77, 0.14); border: 2px solid var(--red); border-radius: 16px; padding: 12px 14px; font-weight: 600; }
+.okbox { background: rgba(61, 255, 197, 0.1); border: 2px solid var(--mint); border-radius: 16px; padding: 12px 14px; font-weight: 600; }
+.grid4 { display: grid; grid-template-columns: repeat(4, 1fr); gap: 10px; }
+.tile { border: 0; background: var(--night-2); border-radius: 16px; padding: 10px 4px; display: flex; flex-direction: column; align-items: center; gap: 6px; font-weight: 800; font-size: 0.82rem; }
+.tile.on { box-shadow: inset 0 0 0 3px var(--mint); }
+.tile:disabled { opacity: 0.3; }
+.now { border-radius: 22px; padding: 18px; text-align: center; background: linear-gradient(135deg, #3a1470, #1d0f40); box-shadow: inset 0 0 0 2px rgba(255,255,255,.1); }
+.now .display { font-size: 1.8rem; margin: 10px 0; }
+.slides-list button { display: flex; width: 100%; text-align: left; gap: 10px; align-items: center; border: 0; background: var(--night-2); padding: 12px 14px; border-radius: 12px; margin-bottom: 6px; font-weight: 700; }
+.slides-list button.on { background: var(--gold); color: var(--ink); }
+.audit { font-size: 0.8rem; color: var(--muted); max-height: 260px; overflow: auto; }
+.audit div { padding: 4px 0; border-bottom: 1px solid var(--line); }
+details summary { cursor: pointer; font-weight: 800; padding: 10px 0; }
+.login { margin-top: 18vh; text-align: center; }
+.login input { text-align: center; font-size: 2rem; letter-spacing: 0.4em; max-width: 240px; margin: 16px auto; display: block; }

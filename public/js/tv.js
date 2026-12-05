@@ -1,0 +1,227 @@
+// TV display: lobby -> locked -> live reveals + leaderboard -> Wrapped finale. No controls needed.
+/* global SS, avatar, esc, shapes, confetti, startSnow, Wrapped, namesList */
+'use strict';
+
+const stage = document.getElementById('stage');
+let sceneKey = null;
+let joinedBefore = new Set();
+
+SS.socket.on('connect', () => SS.socket.emit('hello', { role: 'tv' }));
+SS.onState(render);
+startSnow(document.body);
+
+const REVEAL_BGS = ['#3dffc5', '#ffcc33', '#ff7ac6', '#47c8ff', '#ff7a2e'];
+
+function render(s) {
+  if (s.phase === 'lobby') return lobby(s);
+  if (s.phase === 'locked') return show('locked', () => lockedScene(s));
+  if (s.phase === 'reveal') {
+    if (s.tvMode === 'leaderboard' || !s.current) return leaderboard(s);
+    const c = s.current;
+    if (c.stage === 'question') return show(`q:${c.recipient}`, () => questionScene(s), () => SS.sound.drumroll(2.4));
+    return show(`a:${c.recipient}:${c.giver}`, () => answerScene(s), () => {
+      SS.sound.chime();
+      setTimeout(() => confetti(260), 1000);
+    }, () => updateStrip(s));
+  }
+  if (s.phase === 'finale') return finale(s);
+}
+
+/** Replace the scene only when its key changes (so animations play once). */
+function show(key, build, onEnter, onUpdate) {
+  if (key === sceneKey) { if (onUpdate) onUpdate(); return; }
+  sceneKey = key;
+  stage.innerHTML = build();
+  if (onEnter) onEnter();
+}
+
+// ---------- lobby ----------
+function lobbyGrid(s) {
+  const html = s.participants
+    .map((p) => {
+      const fresh = p.joined && !joinedBefore.has(p.id);
+      const st = p.submitted ? ['ok', 'ready ✓'] : p.reported ? ['mid', 'guessing…'] : p.joined ? ['mid', 'joined'] : ['', 'waiting'];
+      return `<div class="lp ${p.joined ? '' : 'waiting'} ${fresh ? 'pop' : ''}">${avatar(p, 160)}<div class="nm">${esc(p.name)}</div><div class="st ${st[0]}">${st[1]}</div></div>`;
+    })
+    .join('');
+  joinedBefore = new Set(s.participants.filter((p) => p.joined).map((p) => p.id));
+  return html;
+}
+function lobby(s) {
+  if (sceneKey !== 'lobby') {
+    sceneKey = 'lobby';
+    joinedBefore = new Set(s.participants.filter((p) => p.joined).map((p) => p.id));
+    stage.innerHTML = `<div class="scene lobby">
+      <div class="lobby-top layer">
+        <div class="lobby-title">
+          <div class="kicker rise" id="ev-name">${esc(s.eventName)}</div>
+          <div class="display rise" style="--d:.15s">Who's your<br><span>Secret Santa?</span></div>
+          <p class="rise" style="--d:.3s">Scan to join, tell us who you drew (shh), then guess everyone else's Santa.</p>
+        </div>
+        <div class="qr pop" style="--d:.4s">${s.qr ? `<img src="${s.qr}" alt="Join QR code">` : ''}<div id="join-url">${esc(s.joinUrl.replace(/^https?:\/\//, ''))}</div></div>
+      </div>
+      <div class="lobby-grid layer" id="lgrid"></div>
+      <div class="lobby-foot layer" id="lfoot"></div>
+    </div>`;
+  }
+  document.getElementById('lgrid').innerHTML = lobbyGrid(s);
+  document.getElementById('ev-name').textContent = s.eventName;
+  const q = stage.querySelector('.qr');
+  if (s.qr && !q.querySelector('img')) q.insertAdjacentHTML('afterbegin', `<img src="${s.qr}" alt="Join QR code">`);
+  const c = s.counts;
+  document.getElementById('lfoot').innerHTML = `<span><b>${c.joined}</b> / ${c.total} joined</span><span><b>${c.submitted}</b> predictions in</span>`;
+}
+
+// ---------- locked ----------
+function lockedScene(s) {
+  const comps = s.participants.filter((p) => p.submitted);
+  return `<div class="scene locked-scene">${shapes(4, ['#ff2e4d', '#fff4e3', '#ff7a2e'], 6)}
+    <div class="layer" style="display:flex;flex-direction:column;align-items:center;gap:3vh">
+      <div class="kicker rise">Predictions are</div>
+      <div class="display huge rise" style="--d:.2s">Locked 🔒</div>
+      <div class="faces">${comps.map((p, i) => `<div class="face pop" style="--d:${0.5 + i * 0.07}s">${avatar(p, 110)}</div>`).join('')}</div>
+      <div class="line rise" style="--d:1s">${comps.length} detectives in the running. Time to open some gifts.</div>
+    </div></div>`;
+}
+
+// ---------- reveal ----------
+function voteBars(s, highlight) {
+  const c = s.current;
+  const entries = Object.entries(c.votes).sort((a, b) => b[1] - a[1]);
+  if (highlight && !c.votes[highlight]) entries.push([highlight, 0]);
+  const max = Math.max(1, ...entries.map((e) => e[1]));
+  if (!entries.length) return '<div class="line">No guesses on record for this one.</div>';
+  return entries
+    .slice(0, 7)
+    .map(([g, n], i) => `<div class="vote rise ${highlight ? (g === highlight ? 'actual' : 'dim') : ''}" style="--d:${0.4 + i * 0.12}s">${avatar(g, 60)}<div class="vb"><span style="width:${(n / max) * 100}%;--d:${0.6 + i * 0.12}s"></span></div><div class="vn">${n}</div></div>`)
+    .join('');
+}
+
+function giftHtml(cls) {
+  return `<div class="gift ${cls}"><div class="bow">🎀</div><div class="lid"></div><div class="rib-v"></div><div class="box"></div></div>`;
+}
+
+function strip(s) {
+  const rows = (s.leaderboard && s.leaderboard.rows) || [];
+  if (!rows.length) return '';
+  return rows.slice(0, 6).map((r) => `<div class="s">#${r.rank} ${avatar(r.id, 40)} ${esc(SS.name(r.id))} · ${r.correct}</div>`).join('');
+}
+function updateStrip(s) {
+  const el = document.getElementById('strip');
+  if (el) el.innerHTML = strip(s);
+}
+
+function questionScene(s) {
+  const c = s.current;
+  const n = s.revealed.length + 1;
+  return `<div class="scene reveal-q">${shapes(n * 7, ['#ff7ac6', '#3dffc5', '#ffcc33'], 5)}
+    <div class="rv">
+      <div class="rv-left">
+        <div class="kicker rise">Gift ${n} of ${s.participants.length}</div>
+        ${`<div class="pop" style="--d:.2s">${avatar(c.recipient, 300)}</div>`}
+        <div class="display rise" style="--d:.4s">Who is ${esc(SS.name(c.recipient))}'s<br>Secret Santa?</div>
+        ${giftHtml('shake')}
+      </div>
+      <div class="votes">
+        <h3 class="rise" style="--d:.3s">The group's guesses</h3>
+        ${voteBars(s)}
+        <div class="fine rise" style="--d:1.4s">${c.eligibleVoters} eligible guesses · the real Santa's own vote doesn't count</div>
+      </div>
+    </div>
+    <div class="strip" id="strip">${strip(s)}</div>
+  </div>`;
+}
+
+function answerScene(s) {
+  const c = s.current;
+  const bg = REVEAL_BGS[(s.revealed.length - 1) % REVEAL_BGS.length];
+  const right = c.correctVoters || [];
+  const verdict = c.eligibleVoters === 0 ? '' : right.length === 0 ? 'Nobody saw that coming! 😱' : right.length === c.eligibleVoters ? 'Everyone called it. 🙄' : `${right.length} of ${c.eligibleVoters} called it`;
+  return `<div class="scene reveal-a" style="background:${bg}">${shapes(s.revealed.length * 5, ['#fff4e3', '#ff2e4d'], 4)}
+    <div class="rv">
+      <div class="rv-left answer" style="position:relative">
+        <div class="kicker rise">${esc(SS.name(c.recipient))}'s Secret Santa is…</div>
+        <div style="position:relative">
+          <div class="pop" style="--d:1s">${avatar(c.giver, 340)}</div>
+          <div style="position:absolute;inset:0;display:grid;place-items:center" class="vanish">${giftHtml('open')}</div>
+        </div>
+        <div class="display rise-late">${esc(SS.name(c.giver))}!</div>
+      </div>
+      <div class="votes">
+        <div class="display rise" style="--d:1.4s;font-size:4.2vw">${verdict}</div>
+        ${right.length ? `<div class="right-voters rise" style="--d:1.7s">${right.map((id) => avatar(id, 60)).join('')}</div>` : ''}
+        <div style="height:2vh"></div>
+        ${voteBars(s, c.giver)}
+      </div>
+    </div>
+    <div class="strip" id="strip">${strip(s)}</div>
+  </div>`;
+}
+
+function leaderboard(s) {
+  const lb = s.leaderboard || { rows: [], nonSubmitters: [], revealedCount: 0 };
+  const html = `<div class="kicker" style="color:var(--gold)">${lb.revealedCount} of ${s.participants.length} revealed</div><h2>Live leaderboard</h2>${Wrapped.leaderboardHtml(lb.rows, lb.nonSubmitters)}`;
+  if (sceneKey !== 'lb') {
+    sceneKey = 'lb';
+    stage.innerHTML = `<div class="scene lb-scene"><div class="layer" id="lbwrap">${html}</div></div>`;
+    return;
+  }
+  // FLIP: animate rows to their new positions.
+  const wrap = document.getElementById('lbwrap');
+  const before = {};
+  wrap.querySelectorAll('.lb-row').forEach((r) => (before[r.dataset.id] = r.getBoundingClientRect().top));
+  wrap.innerHTML = html;
+  wrap.querySelectorAll('.lb-row').forEach((r) => {
+    r.classList.remove('rise');
+    const old = before[r.dataset.id];
+    if (old === undefined) return;
+    const dy = old - r.getBoundingClientRect().top;
+    if (!dy) return;
+    r.style.transition = 'none';
+    r.style.transform = `translateY(${dy}px)`;
+    requestAnimationFrame(() => requestAnimationFrame(() => { r.style.transition = ''; r.style.transform = ''; r.classList.add('bump'); }));
+  });
+}
+
+// ---------- finale ----------
+function finale(s) {
+  const slides = Wrapped.buildSlides(s);
+  if (!slides.length) return;
+  const i = Math.max(0, Math.min(s.finaleSlide, slides.length - 1));
+  const key = `f:${i}:${slides.map((x) => x.key).join(',')}`;
+  show(key, () => {
+    const dots = `<div class="progress-dots" style="color:${Wrapped.THEMES[i % Wrapped.THEMES.length].fg}">${slides.map((_, k) => `<span class="${k <= i ? 'on' : ''}"></span>`).join('')}</div>`;
+    return slides[i].html.replace('<section class="slide', `${dots}<section class="slide`);
+  }, () => {
+    if (['detective', 'hive', 'outro', 'board'].includes(slides[i].key)) setTimeout(() => confetti(240), 900);
+    if (['twist', 'agent'].includes(slides[i].key)) SS.sound.drumroll(1.6);
+  });
+}
+
+// ---------- small TV controls (auto-hide) ----------
+let idleT;
+addEventListener('mousemove', () => {
+  document.body.classList.remove('idle');
+  clearTimeout(idleT);
+  idleT = setTimeout(() => document.body.classList.add('idle'), 2500);
+});
+document.body.classList.add('idle');
+const fsBtn = document.getElementById('fs');
+fsBtn.onclick = () => (document.fullscreenElement ? document.exitFullscreen() : document.documentElement.requestFullscreen());
+const sndBtn = document.getElementById('snd');
+const motBtn = document.getElementById('mot');
+function labels() {
+  sndBtn.textContent = SS.sound.on ? '🔊 Sound on' : '🔇 Sound off';
+  motBtn.textContent = SS.reduceMotion ? '🧊 Reduced motion' : '✨ Motion on';
+}
+sndBtn.onclick = () => {
+  SS.sound.on = !SS.sound.on;
+  localStorage.setItem('ss-sound', SS.sound.on ? '1' : '0');
+  if (SS.sound.on) { SS.sound.ensure().resume(); SS.sound.chime(); }
+  labels();
+};
+motBtn.onclick = () => {
+  localStorage.setItem('ss-reduce', SS.reduceMotion ? '0' : '1');
+  location.reload();
+};
+labels();

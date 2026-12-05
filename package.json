@@ -1,0 +1,20 @@
+{
+  "name": "secret-santa-wrapped",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Live Secret Santa prediction party game with a Wrapped-style finale",
+  "main": "server.js",
+  "type": "commonjs",
+  "scripts": {
+    "start": "node server.js",
+    "test": "node test/logic.test.js"
+  },
+  "dependencies": {
+    "express": "^4.21.2",
+    "qrcode": "^1.5.4",
+    "socket.io": "^4.8.1"
+  },
+  "devDependencies": {
+    "socket.io-client": "^4.8.4"
+  }
+}
