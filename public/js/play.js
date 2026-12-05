@@ -341,6 +341,15 @@ function reactionBar(s) {
 }
 
 let snapMoreOpen = false;
+
+/** 1-10 star picker for a revealed gift (tap a star to rate, tap it again to clear). */
+function starPicker(r, mine, label) {
+  const btns = Array.from({ length: 10 }, (_, k) => k + 1)
+    .map((n) => `<button class="star ${mine && n <= mine ? 'on' : ''}" data-rate="${n}" data-r="${r}" aria-label="${n} star${n === 1 ? '' : 's'}">★</button>`)
+    .join('');
+  return `<div class="rate">${label ? `<div class="rate-l">${label}</div>` : ''}<div class="stars">${btns}</div><div class="rate-v">${mine ? `Your rating: <b>${mine}/10</b>` : 'Tap to rate 1–10'}</div></div>`;
+}
+
 const photoCount = (s, r) => (s.openings || []).filter((o) => o.recipient === r).length;
 
 function renderLive(s, me) {
@@ -368,6 +377,7 @@ function renderLive(s, me) {
         <div class="row" style="justify-content:center">${avatar(cur.giver, 84, 'pop')}<div class="display" style="font-size:2rem">→</div>${avatar(r, 84)}</div>
         <div class="verdict">${verdict}</div>
         <p style="font-weight:700">${esc(SS.name(cur.giver))} is ${esc(r === me.id ? 'your' : SS.name(r) + "'s")} Santa${!own && myGuess && !right ? ` · you said ${esc(myGuess === me.id ? 'you' : SS.name(myGuess))}` : ''}</p>
+        ${own ? '<div class="rate-v">Everyone else is rating your gift now… 😬</div>' : starPicker(r, (me.ratings || {})[r], r === me.id ? 'Rate your gift' : `Rate ${esc(SS.name(cur.giver))}'s gift to ${esc(SS.name(r))}`)}
         ${r === me.id ? '' : `<button class="btn big snap-btn" data-snap="${r}">📸 Snap ${esc(SS.name(r))} opening it</button>`}
         ${photoCount(s, r) ? `<div class="snap-count">${photoCount(s, r)} photo${photoCount(s, r) === 1 ? '' : 's'} on the TV</div>` : ''}</div></div>`;
     }
@@ -380,10 +390,16 @@ function renderLive(s, me) {
     ? `<div class="card mini-lb" style="margin-top:16px"><div class="row" style="justify-content:space-between;margin-bottom:6px"><b>Live leaderboard</b><span class="muted">${lb.revealedCount}/${s.participants.length} revealed</span></div>
       ${lb.rows.slice(0, 12).map((r) => `<div class="r ${r.id === me.id ? 'me' : ''}"><span class="n">${r.rank}</span>${avatar(r.id, 32)}<span class="grow">${esc(SS.name(r.id))}${r.lock === 'win' ? ' 🔒✓' : r.lock === 'loss' ? ' 🔒✗' : ''}</span><span>${r.points} pts</span></div>`).join('')}</div>`
     : '';
-  // Late photos: any revealed gift (other than your own) can still get a picture.
-  const others = s.revealed.map((x) => x.recipient).filter((r) => r !== me.id && !(cur && cur.stage === 'revealed' && cur.recipient === r));
+  // Catch up on earlier gifts: rate them and add late photos.
+  const others = s.revealed.filter((x) => !(cur && cur.stage === 'revealed' && cur.recipient === x.recipient)).reverse();
+  const unrated = others.filter((x) => x.giver !== me.id && !(me.ratings || {})[x.recipient]).length;
   const snapMore = others.length
-    ? `<details class="card snap-more" style="margin-top:16px" ${snapMoreOpen ? 'open' : ''}><summary><b>📸 Add a photo of another gift</b></summary><div class="snap-grid">${others.map((r) => `<button class="snap-tile" data-snap="${r}">${avatar(r, 44)}${esc(SS.name(r))}</button>`).join('')}</div></details>`
+    ? `<details class="card snap-more" style="margin-top:16px" ${snapMoreOpen ? 'open' : ''}><summary><b>🎁 Earlier gifts: rate &amp; add photos</b>${unrated ? ` <span class="chip">${unrated} to rate</span>` : ''}</summary>
+      ${others.map((x) => `<div class="gift-row">
+        <div class="row gr-top">${avatar(x.giver, 36)}<span class="gr-arrow">→</span>${avatar(x.recipient, 36)}<span class="grow gr-n">${esc(SS.name(x.giver))} → ${esc(x.recipient === me.id ? 'you' : SS.name(x.recipient))}</span>
+          ${x.recipient === me.id ? '' : `<button class="btn small ghost" data-snap="${x.recipient}">📸</button>`}</div>
+        ${x.giver === me.id ? '<div class="rate-v">Your gift. No rating your own! 😄</div>' : starPicker(x.recipient, (me.ratings || {})[x.recipient])}
+      </div>`).join('')}</details>`
     : '';
   app.innerHTML = `<div class="screen" style="padding-bottom:110px">
     ${mine ? `<div class="row" style="justify-content:space-between;margin-bottom:12px;font-weight:800"><span>You: ${mine.points} pts · ${mine.correct} correct</span><span class="chip ok">#${mine.rank}</span></div>` : ''}
@@ -391,6 +407,14 @@ function renderLive(s, me) {
     ${reactionBar(s)}
   </div>`;
   app.querySelectorAll('[data-snap]').forEach((b) => (b.onclick = () => snapOpening(b.dataset.snap)));
+  app.querySelectorAll('[data-rate]').forEach((b) =>
+    (b.onclick = () => {
+      const n = Number(b.dataset.rate);
+      const cur = (me.ratings || {})[b.dataset.r];
+      act('player:rate', { recipientId: b.dataset.r, stars: cur === n ? 0 : n });
+      if (navigator.vibrate) navigator.vibrate(10);
+    })
+  );
   const sm = app.querySelector('.snap-more');
   if (sm) sm.ontoggle = () => (snapMoreOpen = sm.open);
   app.querySelectorAll('.react').forEach((b) =>
@@ -428,6 +452,15 @@ function storyCards(s, me) {
   }
   if (P.mySanta) {
     cards.push({ t: T[1], html: `<div class="kick">Your Secret Santa was…</div>${avatar(P.mySanta, 180, 'pop')}<div class="display">${esc(SS.name(P.mySanta))}</div><div class="text">${P.submitted ? (P.guessedMySanta ? 'And you knew it. ✓' : 'You did not see that coming. ✗') : ''} ${P.mySantaCaughtBy} of ${P.mySantaOf} others figured it out.</div>` });
+  }
+  if (P.myGiftRating) {
+    const g = P.myGiftRating;
+    const top = g.rank === 1 ? 'The best-rated gift of the night! 🏆' : g.rank <= 3 ? 'A podium gift. 🥉' : g.avg >= 7 ? 'The room loved it.' : 'It is the thought that counts. 💝';
+    cards.push({ t: T[3], html: `<div class="kick">⭐ Your gift to ${esc(SS.name(g.recipient))}</div><div class="display giant">${g.avg.toFixed(1)}</div><div class="text">out of 10 from ${g.count} rating${g.count === 1 ? '' : 's'}. #${g.rank} of ${g.of} gifts. ${top}</div>` });
+  }
+  if (P.receivedRating) {
+    const g = P.receivedRating;
+    cards.push({ t: T[6], html: `<div class="kick">🎁 The gift you got</div>${avatar(g.giver, 120, 'pop')}<div class="text">The room rated ${esc(SS.name(g.giver))}'s gift to you</div><div class="display giant">${g.avg.toFixed(1)}<span style="font-size:.4em">/10</span></div>` });
   }
   const myPhoto = (s.openings || []).find((o) => o.recipient === me.id);
   if (myPhoto) {

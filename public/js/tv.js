@@ -16,13 +16,14 @@ function render(s) {
   if (s.phase === 'lobby') return lobby(s);
   if (s.phase === 'locked') return show('locked', () => lockedScene(s));
   if (s.phase === 'reveal') {
+    if (s.tvMode === 'ratings') return ratingsBoard(s);
     if (s.tvMode === 'leaderboard' || !s.current) return leaderboard(s);
     const c = s.current;
     if (c.stage === 'question') return show(`q:${c.recipient}`, () => questionScene(s), () => SS.sound.drumroll(2.4));
     return show(`a:${c.recipient}:${c.giver}`, () => answerScene(s), () => {
       SS.sound.chime();
       setTimeout(() => confetti(260), 1000);
-    }, () => updateStrip(s));
+    }, () => { updateStrip(s); updateRating(s); });
   }
   if (s.phase === 'finale') return finale(s);
 }
@@ -136,6 +137,22 @@ function updateStrip(s) {
   if (el) el.innerHTML = strip(s);
 }
 
+// Live star rating for the gift on screen.
+function ratingHtml(s) {
+  const g = s.current && (s.ratings || []).find((x) => x.recipient === s.current.recipient);
+  if (!g) return '<span class="rl-empty">⭐ Rate this gift on your phone, 1 to 10 stars</span>';
+  const full = Math.round(g.avg);
+  return `<span class="rl-stars">${'★'.repeat(full)}<span class="rl-off">${'★'.repeat(10 - full)}</span></span><b>${g.avg.toFixed(1)}</b><small>/10 · ${g.count} rating${g.count === 1 ? '' : 's'}</small>`;
+}
+function updateRating(s) {
+  const el = document.getElementById('rate-live');
+  if (!el) return;
+  const html = ratingHtml(s);
+  if (el.innerHTML === html) return;
+  el.innerHTML = html;
+  el.classList.remove('bump'); void el.offsetWidth; el.classList.add('bump');
+}
+
 function questionScene(s) {
   const c = s.current;
   const n = s.revealed.length + 1;
@@ -173,6 +190,7 @@ function answerScene(s) {
           <div style="position:absolute;inset:0;display:grid;place-items:center" class="vanish">${giftHtml('open')}</div>
         </div>
         <div class="display rise-late">${esc(SS.name(c.giver))}!</div>
+        <div class="rate-live rise" id="rate-live" style="--d:2.4s">${ratingHtml(s)}</div>
       </div>
       <div class="votes">
         <div class="display rise" style="--d:1.4s;font-size:4.2vw">${verdict}</div>
@@ -241,9 +259,18 @@ function nextPhoto() {
 
 function leaderboard(s) {
   const lb = s.leaderboard || { rows: [], nonSubmitters: [], revealedCount: 0 };
-  const html = `<div class="kicker" style="color:var(--gold)">${lb.revealedCount} of ${s.participants.length} revealed</div><h2>Live leaderboard</h2>${Wrapped.leaderboardHtml(lb.rows, lb.nonSubmitters)}`;
-  if (sceneKey !== 'lb') {
-    sceneKey = 'lb';
+  flipBoard('lb', `<div class="kicker" style="color:var(--gold)">${lb.revealedCount} of ${s.participants.length} revealed</div><h2>Live leaderboard</h2>${Wrapped.leaderboardHtml(lb.rows, lb.nonSubmitters)}`);
+}
+
+function ratingsBoard(s) {
+  const rows = s.ratings || [];
+  flipBoard('rb', `<div class="kicker" style="color:var(--gold)">${rows.length} of ${s.revealed.length} revealed gifts rated</div><h2>⭐ Best gifts so far</h2>${Wrapped.ratingsBoardHtml(rows)}`);
+}
+
+/** Show a ranked list; when it's already up, animate rows to their new positions (FLIP). */
+function flipBoard(key, html) {
+  if (sceneKey !== key) {
+    sceneKey = key;
     stage.innerHTML = `<div class="scene lb-scene"><div class="layer" id="lbwrap">${html}</div></div>`;
     return;
   }

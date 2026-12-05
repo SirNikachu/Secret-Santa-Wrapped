@@ -98,4 +98,25 @@ const me = L.personal(state, 'A');
 assert.strictEqual(me.points, 5);
 assert.strictEqual(me.lock.result, 'win');
 
+// Gift ratings: the Santa's own score is ignored, averages rank, ties share a rank.
+// Real gifts: A->B, B->A, C->D, D->E, E->C (recipient B's Santa is A, etc.)
+state.ratings = {
+  B: { B: 10, C: 8, A: 1 }, // A rating their own gift is ignored -> avg 9
+  A: { A: 9, D: 9 }, // avg 9 (tie with B's gift)
+  D: { D: 4 }, // avg 4
+  C: { C: 11 }, // out of range -> ignored, gift unrated
+};
+const gr = L.giftRatings(state, key.giverOf);
+assert.deepStrictEqual(gr.map((x) => [x.recipient, x.giver, x.avg, x.count, x.rank]), [
+  ['A', 'B', 9, 2, 1],
+  ['B', 'A', 9, 2, 1],
+  ['D', 'C', 4, 1, 3],
+]);
+const w3 = L.wrapped(state);
+assert.strictEqual(w3.bestGift.length, 2, 'tied best gifts');
+const meA = L.personal(state, 'A');
+assert.deepStrictEqual(meA.myGiftRating, { recipient: 'B', avg: 9, count: 2, rank: 1, of: 3 });
+assert.deepStrictEqual(meA.receivedRating, { giver: 'B', avg: 9, count: 2 });
+assert.strictEqual(L.personal(state, 'E').myGiftRating, null, 'unrated gift');
+
 console.log('logic tests passed ✔');

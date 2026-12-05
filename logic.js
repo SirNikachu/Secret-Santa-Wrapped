@@ -264,6 +264,9 @@ function wrapped(state) {
   const personalities = {};
   for (const row of board) personalities[row.id] = personality(state, row, giverOf, topGuess, st.best[row.id] || 0);
 
+  // Gift ratings (stars from phones after each reveal).
+  const ratings = giftRatings(state, giverOf);
+
   return {
     revealedCount: revealed.length,
     total: state.participants.length,
@@ -278,6 +281,8 @@ function wrapped(state) {
     hottestStreak,
     personalities,
     superlatives: superlativeResults(state),
+    ratings,
+    bestGift: ratings.filter((x) => x.rank === 1),
     delusionalElf: board.length > 1 ? pickMin(board, 'correct') : [],
     usualSuspect: pickMax(suspRows, 'count'),
     hiveMind,
@@ -309,7 +314,11 @@ function personal(state, p) {
   const mySanta = w.giverOf[p] || null;
   const mySantaPair = w.pairs.find((ps) => ps.recipient === p) || null;
   for (const g of guesses) g.locked = !!row && row.lockOn === g.recipient;
+  const gave = w.ratings.find((x) => x.giver === p);
+  const got = w.ratings.find((x) => x.recipient === p);
   return {
+    myGiftRating: gave ? { recipient: gave.recipient, avg: gave.avg, count: gave.count, rank: gave.rank, of: w.ratings.length } : null,
+    receivedRating: got ? { giver: got.giver, avg: got.avg, count: got.count } : null,
     id: p,
     submitted: !!row,
     points: row ? row.points : 0,
@@ -413,6 +422,26 @@ function personality(state, row, giverOf, topGuess, bestStreak) {
   return { key, ...PERSONAS[key], accuracy: acc, crowd };
 }
 
+/**
+ * Gift ratings (1-10 stars) for the given pairs (normally: revealed ones).
+ * A Santa's own rating of their gift never counts. Only averages and counts are
+ * returned, never who gave which score. Ranked by average; ties share a rank.
+ */
+function giftRatings(state, giverOf) {
+  const rows = [];
+  for (const [r, g] of Object.entries(giverOf)) {
+    if (!g) continue;
+    const vals = Object.entries((state.ratings || {})[r] || {})
+      .filter(([rater, v]) => rater !== g && Number.isInteger(v) && v >= 1 && v <= 10)
+      .map(([, v]) => v);
+    if (!vals.length) continue;
+    const avg = Math.round((vals.reduce((a, b) => a + b, 0) / vals.length) * 10) / 10;
+    rows.push({ recipient: r, giver: g, avg, count: vals.length });
+  }
+  rows.sort((a, b) => b.avg - a.avg || b.count - a.count);
+  return rankRows(rows, 'avg');
+}
+
 /** Lobby superlative votes -> winners (ties shared). Prompts nobody voted on are dropped. */
 function superlativeResults(state) {
   const all = ids(state);
@@ -438,6 +467,7 @@ module.exports = {
   callouts,
   personality,
   superlativeResults,
+  giftRatings,
   PERSONAS,
   answerKey,
   outgoingOf,

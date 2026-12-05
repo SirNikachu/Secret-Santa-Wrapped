@@ -151,14 +151,23 @@ function derangement(ids) {
   tv.on('opening', () => photosOnTv++);
   assert.strictEqual((await call(phones[ids[1]], 'photo:opening', { recipientId: order[0], dataUrl: testPhoto(0) })).ok, false, 'no photo before the gift is revealed');
   let photoNo = 0;
+  const giverOfR = Object.fromEntries(Object.entries(draw).map(([g, rr]) => [rr, g]));
   for (const r of order) {
     assert.ok((await call(host, 'host:next', { recipientId: r })).ok);
+    if (r === order[0]) assert.strictEqual((await call(phones[ids[0] === giverOfR[r] ? ids[1] : ids[0]], 'player:rate', { recipientId: r, stars: 7 })).ok, false, 'no rating before the reveal');
     const tvState = last(tv);
     assert.ok((await call(host, 'host:reveal')).ok);
     const ts = await tvState;
     calloutCount += (ts.current.callouts || []).length;
     assert.ok(ts.leaderboard.rows.every((row) => !('lockOn' in row)), 'locks private during reveal');
     phones[ids[0]].emit('player:react', { e: '🔥' });
+    // Everyone rates the gift 1-10 (bots are generous); the Santa can't rate their own.
+    for (const id of ids) {
+      const res = await call(phones[id], 'player:rate', { recipientId: r, stars: 3 + Math.floor(Math.random() * 8) });
+      if (id === giverOfR[r]) assert.strictEqual(res.ok, false, 'Santa cannot rate own gift');
+      else assert.ok(res.ok, 'rate ' + res.error);
+    }
+    assert.strictEqual((await call(phones[ids.find((id) => id !== giverOfR[r])], 'player:rate', { recipientId: r, stars: 11 })).ok, false, 'max 10 stars');
     // Someone (never the recipient) snaps most gifts being opened.
     if (photoNo < 9) {
       const snapper = ids.find((id) => id !== r && !phones[id].data_snapped) || ids.find((id) => id !== r);
@@ -189,6 +198,11 @@ function derangement(ids) {
   assert.ok((await call(host, 'photo:opening', { recipientId: capR, dataUrl: testPhoto(31) })).ok, 'host can add after a removal');
   await wait(150);
   assert.ok(reacts > 0, 'reactions reach the TV');
+  const rv = last(phones[ids[2]]);
+  await call(phones[ids[2]], 'player:rate', { recipientId: order[0], stars: 0 });
+  const rview = await rv;
+  assert.ok(rview.ratings.length === allIds.length && rview.ratings.every((g) => Object.keys(g).sort().join() === 'avg,count,giver,rank,recipient'), 'ratings are averages only');
+  assert.ok(!(order[0] in rview.me.ratings), 'cleared rating');
   console.log('Reveal OK: callouts shown', calloutCount, '· reactions relayed', reacts, '· photos popped on TV', photosOnTv);
   assert.ok(photosOnTv >= 10, 'photos reach the TV');
   // Correction flow: swap is rejected when giver is already revealed elsewhere.
@@ -207,7 +221,18 @@ function derangement(ids) {
   console.log('Locks:', w.locks.wins.length, 'hit of', w.locks.total, '· superlatives', w.superlatives.length, '· personalities', Object.values(w.personalities).map((p) => p.key).join(','));
   const csv = await fetch(`${URL}/export.csv?pin=${PIN}`);
   assert.strictEqual(csv.status, 200, 'CSV works in finale');
-  assert.ok((await csv.text()).includes('clue,'), 'CSV includes clues');
+  const csvText = await csv.text();
+  assert.ok(csvText.includes('clue,'), 'CSV includes clues');
+  assert.ok(csvText.includes('gift_rating,'), 'CSV includes gift ratings');
+  assert.strictEqual(w.ratings.length, allIds.length, 'every gift rated');
+  assert.ok(w.bestGift.length >= 1);
+  const best = w.bestGift[0];
+  console.log('Best gift:', people.find((p) => p.id === best.giver).name, '->', people.find((p) => p.id === best.recipient).name, best.avg + '/10 from', best.count);
+  const finP = last(phones[ids[0]]);
+  await call(host, 'host:slide', { index: 0 });
+  const pv = await finP;
+  assert.ok(pv.me.personal.myGiftRating && pv.me.personal.receivedRating, 'personal rating cards');
+  assert.strictEqual((await call(phones[ids[1]], 'player:rate', { recipientId: order[0], stars: 5 })).ok, false, 'ratings close at the finale');
   assert.ok(state.openings.length >= 10 && state.openings.every((o) => o.url.startsWith('/photos/')), 'photos in finale state');
   const img = await fetch(URL + state.openings[0].url);
   assert.strictEqual(img.status, 200, 'photo is served');

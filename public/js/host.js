@@ -160,7 +160,7 @@ function reveal(s) {
     .map((p) => `<button class="tile ${cur && cur.recipient === p.id ? 'on' : ''}" data-next="${p.id}" ${unrevealed.includes(p.id) ? '' : 'disabled'}>${avatar(p, 48)}${esc(p.name)}</button>`)
     .join('');
   const revealedList = s.revealed
-    .map((r) => `<div class="person">${avatar(r.giver, 40)}<div class="meta"><b>${esc(SS.name(r.giver))} → ${esc(SS.name(r.recipient))}</b></div><button class="btn small ghost" data-correct="${r.recipient}">Correct</button></div>
+    .map((r) => `<div class="person">${avatar(r.giver, 40)}<div class="meta"><b>${esc(SS.name(r.giver))} → ${esc(SS.name(r.recipient))}</b>${ratingNote(s, r.recipient)}</div><button class="btn small ghost" data-correct="${r.recipient}">Correct</button></div>
       ${correcting === r.recipient ? `<div class="card" style="margin-bottom:10px"><b>Who actually gifted ${esc(SS.name(r.recipient))}?</b><div class="grid4" style="margin-top:10px">${s.participants.filter((p) => p.id !== r.recipient).map((p) => `<button class="tile" data-fix="${p.id}">${avatar(p, 40)}${esc(p.name)}</button>`).join('')}</div><button class="btn ghost small" id="cancel-fix" style="margin-top:10px">Cancel</button> <button class="btn danger small" data-unreveal="${r.recipient}">Un-reveal</button></div>` : ''}`)
     .join('');
   const all = unrevealed.length === 0;
@@ -170,11 +170,16 @@ function reveal(s) {
     ${unrevealed.length ? `<button class="btn violet big" id="random" style="margin-bottom:10px">🎲 Random next person</button>` : ''}
     <div class="grid4">${tiles}</div>
     <div class="sec">TV shows</div>
-    <div class="row"><button class="btn grow ${s.tvMode === 'auto' ? 'gold' : 'ghost'}" data-tv="auto">Reveal</button><button class="btn grow ${s.tvMode === 'leaderboard' ? 'gold' : 'ghost'}" data-tv="leaderboard">Leaderboard</button></div>
+    <div class="row"><button class="btn grow ${s.tvMode === 'auto' ? 'gold' : 'ghost'}" data-tv="auto">Reveal</button><button class="btn grow ${s.tvMode === 'leaderboard' ? 'gold' : 'ghost'}" data-tv="leaderboard">Leaderboard</button><button class="btn grow ${s.tvMode === 'ratings' ? 'gold' : 'ghost'}" data-tv="ratings">⭐ Gifts</button></div>
     <div class="sec">Grand finale</div>
     <button class="btn ${all ? 'mint' : 'ghost'} big" id="finale">✨ Start Secret Santa Wrapped${all ? '' : ` (${unrevealed.length} unrevealed)`}</button>
     ${revealedList ? `<div class="sec">Revealed (tap Correct if the real gift says otherwise)</div>${revealedList}` : ''}
     ${photoWall(s)}`;
+}
+
+function ratingNote(s, recipient) {
+  const g = (s.ratings || []).find((x) => x.recipient === recipient);
+  return `<span class="muted">${g ? `⭐ ${g.avg.toFixed(1)}/10 · ${g.count} rating${g.count === 1 ? '' : 's'}` : 'No ratings yet'}</span>`;
 }
 
 // Gift-opening photos everyone has sent; the host can take any down.

@@ -113,6 +113,23 @@ body { min-height: 100dvh; }
 .snap-count { margin-top: 8px; font-weight: 800; font-size: 0.85rem; opacity: 0.75; }
 .snap-more summary { cursor: pointer; list-style: none; }
 .snap-more summary::-webkit-details-marker { display: none; }
-.snap-grid { display: grid; grid-template-columns: repeat(4, 1fr); gap: 10px; margin-top: 12px; }
-.snap-tile { border: 0; background: var(--night-2); color: inherit; border-radius: 16px; padding: 10px 4px; display: flex; flex-direction: column; align-items: center; gap: 6px; font-weight: 800; font-size: 0.8rem; }
 .story-photo { width: min(78vw, 360px); max-height: 46vh; object-fit: cover; border-radius: 18px; border: 8px solid #fff; box-shadow: 0 14px 40px rgba(0,0,0,.35); transform: rotate(-3deg); }
+
+/* gift ratings */
+.rate { margin-top: 14px; }
+.rate-l { font-weight: 900; margin-bottom: 6px; }
+.stars { display: flex; justify-content: center; gap: 1px; }
+.star { border: 0; background: none; color: inherit; font-size: min(1.85rem, 6.6vw); line-height: 1; padding: 2px 1px; opacity: 0.28; transition: transform 0.15s, opacity 0.15s; }
+.star.on { opacity: 1; }
+.star:active { transform: scale(1.35); }
+.rate-v { margin-top: 6px; font-weight: 800; font-size: 0.9rem; opacity: 0.8; }
+.snap-more summary .chip { margin-left: 6px; vertical-align: middle; }
+.gift-row { padding: 12px 0; border-top: 1px solid rgba(255,255,255,0.08); }
+.gift-row:first-of-type { border-top: 0; margin-top: 8px; }
+.gift-row .gr-top { gap: 6px; }
+.gift-row .gr-arrow { font-weight: 900; opacity: 0.6; }
+.gift-row .gr-n { font-weight: 800; font-size: 0.9rem; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.gift-row .rate { margin-top: 8px; }
+.gift-row .stars { color: var(--gold); justify-content: flex-start; }
+.gift-row .star { font-size: min(1.6rem, 6.4vw); }
+.gift-row .rate-v { font-size: 0.8rem; }

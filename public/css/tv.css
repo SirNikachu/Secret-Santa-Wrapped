@@ -207,3 +207,20 @@ body.tv:not(.idle) #tv-ctrl { opacity: 0.85; }
 .collage .polaroid { transform: rotate(var(--r)); }
 .collage figcaption { font-size: calc(var(--pw) * 0.09); }
 .reduce-motion .photo-pop, .reduce-motion .photo-pop.out { animation: none; transform: rotate(-4deg); }
+
+/* gift ratings */
+.rate-live { display: inline-flex; align-items: baseline; gap: 0.8vw; margin-top: 1.4vh; padding: 0.8vh 1.6vw; border-radius: 99px; background: rgba(0,0,0,0.18); font-size: min(2.2vw, 3.9vh); font-weight: 900; }
+.rate-live .rl-stars { color: #14072b; letter-spacing: 0.05em; }
+.rate-live .rl-off { opacity: 0.22; }
+.rate-live small { font-size: 0.65em; opacity: 0.75; }
+.rate-live .rl-empty { font-size: 0.75em; }
+.rate-live.bump { animation: pulse 0.5s ease 1; }
+.rb-to { font-size: 0.68em; opacity: 0.7; }
+.lb-name:has(.rb-to) { width: 26vw; }
+.lb-name { text-align: left; }
+.lb-sub { white-space: nowrap; width: 7vw; }
+/* 10+ rows (e.g. all 12 gifts): tighter rows so the whole list fits on a 16:9 screen */
+.lb.dense { gap: 0.6vh; }
+.lb.dense .lb-row { padding-top: 0.25vh; padding-bottom: 0.25vh; font-size: 1.6vw; }
+.lb.dense .av { --s: 3.7vh !important; }
+.lb.dense .lb-rank, .lb.dense .lb-score { font-size: 2.1vw; }

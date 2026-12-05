@@ -123,7 +123,24 @@ function leaderboardHtml(rows, nonSubmitters, eligibleLabel) {
     )
     .join('');
   const ns = nonSubmitters && nonSubmitters.length ? `<div class="lb-ns rise" style="--d:1s">Sat this one out: ${esc(namesList(nonSubmitters))}</div>` : '';
-  return `<div class="lb">${list}</div>${ns}${eligibleLabel ? `<div class="lb-foot">${eligibleLabel}</div>` : ''}`;
+  return `<div class="lb ${rows.length > 9 ? 'dense' : ''}">${list}</div>${ns}${eligibleLabel ? `<div class="lb-foot">${eligibleLabel}</div>` : ''}`;
+}
+
+/** Santas ranked by the average star rating of the gift they gave. */
+function ratingsBoardHtml(rows, foot) {
+  const list = rows
+    .map(
+      (r, i) => `<div class="lb-row rise" data-id="${r.giver}" style="--d:${0.15 + i * 0.07}s">
+        <div class="lb-rank display">${r.rank}</div>
+        ${avatar(r.giver, 56)}
+        <div class="lb-name">${esc(SS.name(r.giver))} <span class="rb-to">→ ${esc(SS.name(r.recipient))}</span>${rows.filter((x) => x.rank === r.rank).length > 1 ? ' <span class="tie">tie</span>' : ''}</div>
+        <div class="lb-bar rb-bar"><span style="width:${r.avg * 10}%"></span></div>
+        <div class="lb-sub">${r.count} rating${r.count === 1 ? '' : 's'}</div>
+        <div class="lb-score display">${r.avg.toFixed(1)}<small> ⭐</small></div>
+      </div>`
+    )
+    .join('');
+  return `<div class="lb ${rows.length > 9 ? 'dense' : ''}">${list || '<div class="line">No gifts rated yet. Grab your phones! ⭐</div>'}</div>${foot ? `<div class="lb-foot">${foot}</div>` : ''}`;
 }
 
 /** Up to 12 photos for the collage: everyone's first photo, then extras, in reveal order. */
@@ -281,6 +298,21 @@ function buildSlides(view) {
       ${network(w)}`, 'wide');
   }
 
+  if (w.bestGift && w.bestGift.length) {
+    const bg = w.bestGift.slice(0, 3);
+    add('bestgift', 'Gift of the Year', `
+      ${kicker('🎁 Gift of the Year', 0.1)}
+      <div class="pairs">${bg.map((g, k) => pairArt(g.giver, g.recipient, bg.length > 1 ? 130 : 200, 0.4 + k * 0.2)).join('')}</div>
+      ${big(`${bg[0].avg.toFixed(1)}<small>/10 ⭐</small>`, 1, 'mid')}
+      ${line(bg.length > 1 ? 'A tie for the best gift of the night. Santas of the year!' : `${esc(SS.name(bg[0].giver))} gave the best-rated gift of the night (${bg[0].count} ratings). Santa of the year!`, 1.3)}`);
+  }
+
+  if (w.ratings && w.ratings.length > 1) {
+    add('ratings', 'Gift ratings', `
+      ${kicker('⭐ Best gifts, as rated by the room', 0.1)}
+      ${ratingsBoardHtml(w.ratings, "Average stars (1–10) from everyone's phones · Santas can't rate their own gift")}`, 'wide');
+  }
+
   add('board', 'Final leaderboard', `
     ${kicker('🏆 Final leaderboard', 0.1)}
     ${leaderboardHtml(w.board, w.nonSubmitters, `Points = correct guesses (max ${w.maxScore}, your own gift never counts) + 1 for a lock that hit, −1 for a lock that missed`)}`, 'wide');
@@ -300,4 +332,4 @@ function buildSlides(view) {
   return slides;
 }
 
-window.Wrapped = { buildSlides, leaderboardHtml, THEMES, frame };
+window.Wrapped = { buildSlides, leaderboardHtml, ratingsBoardHtml, THEMES, frame };

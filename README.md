@@ -57,13 +57,19 @@ public link like `https://some-random-words.trycloudflare.com`. Phones can join 
    Use **TV shows → Leaderboard** any time.
    - Phones get a row of **live reaction** emojis (😱 🎯 🤡 🔥 …) that float up on the TV with the sender's face.
    - After each reveal the TV calls out **lock hits/busts, hot streaks (3+ in a row), broken streaks and big climbs**.
+   - **⭐ Rate the gift:** after each reveal, every phone shows 10 stars to rate that gift (tap the same star again to
+     clear it). The gift's own Santa can't rate it; the person who received it can. The TV shows the live average under
+     the Santa's name, and **TV shows → ⭐ Gifts** switches the TV to a live "Best gifts so far" leaderboard. Missed one?
+     **Earlier gifts: rate & add photos** on the phone lists every revealed gift. Ratings close when the finale starts.
+     Only averages are ever shown, never who gave which score.
    - **📸 Gift photos:** once a gift is revealed, anyone's phone (and Ben's) shows **Snap ___ opening it**. The photo
      pops onto the TV as a polaroid, and the finale gets a **📸 The unwrapping** collage. Late photos can be added
      from **Add a photo of another gift**. Up to 4 photos per gift; Ben can remove any from the host page.
      The person opening the gift also gets their photo in their personal Wrapped.
 7. **✨ Start Secret Santa Wrapped**, then press **Next ▶** on the host phone to step through the slides.
    At the same time, everyone's phone plays their own personal Wrapped story: score, rank, lock result,
-   **detective personality**, their Santa, superlatives they won, and a scorecard with **📸 Save as image**
+   **detective personality**, their Santa, how their gift was rated (and its rank), how the gift they got was rated,
+   superlatives they won, and a scorecard with **📸 Save as image**
    (shares or downloads a 1080×1920 PNG).
 8. **⬇️ Export CSV** from the host page (available in the finale) for a backup of every prediction, clue and result.
 
@@ -98,7 +104,8 @@ whole draw, and Ben only has to press Reveal.
 Intro → total guesses → group accuracy → 🔒 Locks of the night → 🔎 Master Detective → 🔥 Hottest streak →
 🕵️ Usual Suspect → 🐝 Christmas Hive Mind → 🕶️ Secret Agent → 🌀 Plot Twist → ❌ Most common wrong guess
 (when different from Plot Twist) → 🧝 Delusional Elf (host can switch it off) → 🏆 Superlatives →
-🧠 Detective personalities → 🔥 heatmap → 🎄 gift network → 🏆 final leaderboard → 📸 The unwrapping
+🧠 Detective personalities → 🔥 heatmap → 🎄 gift network → 🎁 Gift of the Year (best-rated gift) →
+⭐ gift ratings leaderboard → 🏆 final leaderboard → 📸 The unwrapping
 (gift-opening photo collage) → outro.
 
 Slides with nothing to show (no locks, no votes, no 3+ streak) are skipped automatically.

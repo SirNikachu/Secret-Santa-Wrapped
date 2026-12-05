@@ -49,6 +49,7 @@ function freshGame(participants) {
     locks: {}, // playerId -> recipientId   "lock of the night" (+1 bonus if right, -1 if wrong)
     superlatives: DEFAULT_SUPERLATIVES.map((text) => ({ id: newId(), text })),
     supVotes: {}, // playerId -> { promptId: personId }
+    ratings: {}, // recipientId -> { raterId: 1..10 }  gift stars; only averages are ever shown
     openings: [], // [{ id, recipient, by, url, at }]  gift-opening photos, public once that gift is revealed
   };
 }
@@ -65,6 +66,7 @@ state.hints ||= {};
 state.locks ||= {};
 state.supVotes ||= {};
 state.openings ||= [];
+state.ratings ||= {};
 state.superlatives ||= DEFAULT_SUPERLATIVES.map((text) => ({ id: newId(), text }));
 
 let saveTimer = null;
@@ -196,6 +198,7 @@ function publicView() {
     openings: showResults ? publicOpenings() : [],
     settings: state.settings,
     revealed: [],
+    ratings: [],
     current: null,
     leaderboard: null,
     wrapped: null,
@@ -203,6 +206,7 @@ function publicView() {
   if (showResults) {
     view.revealed = state.revealed.map((r) => ({ recipient: r, giver: key.giverOf[r] }));
     const revealedKey = Object.fromEntries(state.revealed.map((r) => [r, key.giverOf[r]]));
+    view.ratings = L.giftRatings(state, revealedKey);
     view.leaderboard = {
       // lockOn (which pair someone locked) stays private until the finale.
       rows: L.scoreboard(state, state.revealed, revealedKey).map(({ lockOn, ...r }) => r),
@@ -270,6 +274,7 @@ function playerView(playerId) {
     hint: state.hints[me.id] ? state.hints[me.id].text : '',
     lock: state.locks[me.id] || null,
     supVotes: state.supVotes[me.id] || {},
+    ratings: Object.fromEntries(Object.entries(state.ratings).filter(([, v]) => v[me.id]).map(([r, v]) => [r, v[me.id]])),
     personal: state.phase === 'finale' || state.phase === 'reveal' ? L.personal(state, me.id) : null,
   };
   return view;
@@ -468,6 +473,22 @@ io.on('connection', (socket) => {
     if (socket.data.reacts.length >= 6) return;
     socket.data.reacts.push(now);
     io.to('tv').emit('react', { e, id: me.id });
+  });
+
+  // Rate a revealed gift 1-10 stars (0 clears). The gift's own Santa can't rate it.
+  socket.on('player:rate', ({ recipientId, stars } = {}, cb) => {
+    const me = player();
+    if (!me) return reply(cb, 'Pick your name first.');
+    if (state.phase !== 'reveal') return reply(cb, 'Rating is open during the reveal.');
+    if (!state.revealed.includes(recipientId)) return reply(cb, "That gift hasn't been revealed yet.");
+    if (L.answerKey(state).giverOf[recipientId] === me.id) return reply(cb, "Nice try! You can't rate your own gift. 😄");
+    const n = Number(stars);
+    if (!Number.isInteger(n) || n < 0 || n > 10) return reply(cb, 'Pick 1 to 10 stars.');
+    const forGift = (state.ratings[recipientId] ||= {});
+    if (n === 0) delete forGift[me.id];
+    else forGift[me.id] = n;
+    reply(cb);
+    commit(null);
   });
 
   // Gift-opening photo: any player or the host can snap a revealed gift being opened.
@@ -677,7 +698,7 @@ io.on('connection', (socket) => {
   });
 
   hostOnly('host:tv', ({ mode }) => {
-    if (!['auto', 'leaderboard'].includes(mode)) return 'Bad mode.';
+    if (!['auto', 'leaderboard', 'ratings'].includes(mode)) return 'Bad mode.';
     state.tvMode = mode;
     commit(null);
   });
@@ -771,6 +792,9 @@ app.get('/export.csv', (req, res) => {
   }
   for (const [g, h] of Object.entries(state.hints)) {
     if (h && h.text) lines.push(['clue', nameOf(g), nameOf(state.reports[g]), h.text, '', '', '', '', ''].map(csvCell).join(','));
+  }
+  for (const g of L.giftRatings(state, revealedKey)) {
+    lines.push(['gift_rating', nameOf(g.giver), nameOf(g.recipient), `#${g.rank}`, `${g.avg} / 10`, '', g.count, '', ''].map(csvCell).join(','));
   }
   for (const sp of L.superlativeResults(state)) {
     lines.push(['superlative', '', sp.text, sp.winners.map((w) => nameOf(w.id)).join(' & '), `${sp.winners[0].count} of ${sp.total} votes`, '', '', '', ''].map(csvCell).join(','));
