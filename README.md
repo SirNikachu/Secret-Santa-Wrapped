@@ -30,7 +30,7 @@ No accounts, no cloud, nothing to deploy.
 4. Everyone scans the QR code on the TV and then:
    1. taps their own name
    2. **"Who did you draw?"** (secret, and it becomes the answer key)
-   3. optionally posts an **anonymous clue** about themselves ("I own a cat"). It rotates on the TV as
+   3. gets a **Leave a clue** screen: one anonymous hint about themselves ("I own a cat"), with tap-to-use ideas. It rotates on the TV as
       *"Dana's Santa says…"* and shows next to that person on everyone's phone. **Skip, no clue** is fine too.
    4. guesses everyone else's Santa, picks one **🔒 lock of the night**, and votes on the **🏆 superlatives**
    5. taps **Submit**. They can keep editing until the lock.

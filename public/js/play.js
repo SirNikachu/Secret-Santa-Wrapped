@@ -46,6 +46,8 @@ function render(s) {
   if (!me) return renderPickName(s);
   if (s.phase === 'lobby') {
     if (!me.report || editingDraw) return renderDraw(s, me);
+    // Everyone sees the clue screen once, right after saying who they drew.
+    if (!me.hint && localStorage.getItem('ss-clue-seen') !== token) return preserve(() => renderClueStep(s, me));
     return preserve(() => renderPredict(s, me));
   }
   if (s.phase === 'locked') return renderLocked(s, me);
@@ -92,7 +94,7 @@ function renderPickName(s) {
 function renderDraw(s, me) {
   const others = s.participants.filter((p) => p.id !== me.id);
   app.innerHTML = `<div class="screen">
-    ${hero('var(--violet)', '#fff', `<div class="step">Step 1 of 2 · Top secret 🤫</div><div class="display">Who did <em>you</em> draw?</div><p>Only the game sees this. It's the answer key, and your own gift never counts toward your score.</p>`, 3)}
+    ${hero('var(--violet)', '#fff', `<div class="step">Step 1 of 3 · Top secret 🤫</div><div class="display">Who did <em>you</em> draw?</div><p>Only the game sees this. It's the answer key, and your own gift never counts toward your score.</p>`, 3)}
     <div class="pick-grid">
       ${others.map((p) => `<button class="pick ${me.report === p.id ? 'on' : ''}" data-id="${p.id}">${avatar(p, 64)}<span>${esc(p.name)}</span></button>`).join('')}
     </div>
@@ -108,8 +110,39 @@ function renderDraw(s, me) {
   if (c) c.onclick = () => { editingDraw = false; render(SS.state); };
 }
 
-// ---------- 3. predictions, lock, clue, superlatives ----------
+// ---------- 2b. anonymous clue (its own screen, shown once) ----------
 const CLUE_IDEAS = ['I have been to Japan', 'I own a cat', "I'm the tallest one here", 'I hate pineapple on pizza', 'My birthday is in summer'];
+const CLUE_CHIPS = ['I own a pet 🐾', "I've been abroad this year ✈️", "I'm a morning person ☀️", 'I play an instrument 🎸', 'I drive to work 🚗', 'I love spicy food 🌶️'];
+
+function renderClueStep(s, me) {
+  const r = SS.name(me.report);
+  app.innerHTML = `<div class="screen" style="padding-bottom:190px">
+    ${hero('var(--gold)', 'var(--ink)', `<div class="step">Step 2 of 3 · Anonymous 🕵️</div><div class="display">Leave a clue</div><p>Give the detectives one hint about <b>you</b>. It shows on the TV as <b>"${esc(r)}'s Santa says…"</b>. Nobody sees it's from you.</p>`, 6)}
+    <div class="card">
+      <input type="text" data-keep="clue1" id="clue1" maxlength="100" placeholder="${esc(CLUE_IDEAS[(s.participants.findIndex((p) => p.id === me.id) + 5) % CLUE_IDEAS.length])}…" style="font-size:1.1rem;padding:16px">
+      <div class="muted" style="font-weight:700;font-size:.85rem;margin:14px 0 8px">Stuck? Tap one to start from it:</div>
+      <div class="chips">${CLUE_CHIPS.map((c) => `<button class="idea" data-idea="${esc(c)}">${esc(c)}</button>`).join('')}</div>
+      <p class="muted" style="font-size:.85rem;margin:14px 0 0">Make it true, but don't make it too easy. You can change or remove it later.</p>
+    </div>
+    <div class="dock"><div class="inner">
+      <button class="btn big red" id="post-clue1">Post clue & keep going 🕵️</button>
+      <button class="btn big ghost" id="skip-clue1" style="margin-top:8px">Skip, no clue</button>
+    </div></div>
+  </div>`;
+  const input = document.getElementById('clue1');
+  const done = () => { localStorage.setItem('ss-clue-seen', token); scrollTo(0, 0); render(SS.state); };
+  app.querySelectorAll('.idea').forEach((b) => (b.onclick = () => { input.value = b.dataset.idea; input.focus(); }));
+  const post = async () => {
+    if (!input.value.trim()) return toast('Type a clue, or tap "Skip, no clue".', true);
+    const res = await act('player:hint', { text: input.value });
+    if (res.ok) { toast('Clue posted to the TV 🕵️'); done(); }
+  };
+  document.getElementById('post-clue1').onclick = post;
+  input.onkeydown = (e) => e.key === 'Enter' && post();
+  document.getElementById('skip-clue1').onclick = () => { localStorage.setItem('ss-clue-skip', token); done(); };
+}
+
+// ---------- 3. predictions, lock, clue, superlatives ----------
 
 function renderPredict(s, me) {
   const preds = me.predictions || {};
@@ -161,7 +194,7 @@ function renderPredict(s, me) {
     : '';
 
   app.innerHTML = `<div class="screen">
-    ${hero('var(--mint)', 'var(--ink)', `<div class="step">Step 2 of 2</div><div class="display">Who's gifting whom?</div><p>Guess everyone's Secret Santa. Each person can be one Santa only. Edit as much as you like until the host locks it.</p>`, 4)}
+    ${hero('var(--mint)', 'var(--ink)', `<div class="step">Step 3 of 3</div><div class="display">Who's gifting whom?</div><p>Guess everyone's Secret Santa. Each person can be one Santa only. Edit as much as you like until the host locks it.</p>`, 4)}
     ${clueCard}
     <div class="progress"><div class="row" style="justify-content:space-between;font-weight:800;margin-bottom:8px"><span>${filled} / ${total} filled${me.lock ? ' · 🔒 set' : ''}</span>${me.submitted ? '<span class="chip ok">Submitted ✓</span>' : '<span class="chip warn">Not submitted</span>'}</div><div class="bar"><span style="width:${(filled / total) * 100}%"></span></div></div>
     ${lockCard}
