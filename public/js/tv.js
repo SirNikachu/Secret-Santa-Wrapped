@@ -40,7 +40,7 @@ function lobbyGrid(s) {
   const html = s.participants
     .map((p) => {
       const fresh = p.joined && !joinedBefore.has(p.id);
-      const st = p.submitted ? ['ok', 'ready ✓'] : p.reported ? ['mid', 'guessing…'] : p.joined ? ['mid', 'joined'] : ['', 'waiting'];
+      const st = !p.joined ? ['', 'waiting'] : p.submitted ? ['ok', 'ready ✓'] : p.reported ? ['mid', 'guessing…'] : ['mid', 'joined'];
       return `<div class="lp ${p.joined ? '' : 'waiting'} ${fresh ? 'pop' : ''}">${avatar(p, 160)}<div class="nm">${esc(p.name)}</div><div class="st ${st[0]}">${st[1]}</div></div>`;
     })
     .join('');

@@ -593,6 +593,13 @@ io.on('connection', (socket) => {
     const pin = state.hostPin;
     const name = state.eventName;
     const prompts = state.superlatives;
+    // Keep answers preloaded for absent players (they never joined from a phone).
+    const preloaded = Object.fromEntries(
+      Object.entries(state.reports).filter(([g]) => {
+        const p = state.participants.find((x) => x.id === g);
+        return p && !p.token && !state.submitted[g];
+      })
+    );
     const backup = path.join(DATA_DIR, `game-backup-${Date.now()}.json`);
     fs.writeFileSync(backup, JSON.stringify(state, null, 2));
     const v = state.version;
@@ -600,6 +607,7 @@ io.on('connection', (socket) => {
     state.hostPin = pin;
     state.eventName = name;
     state.superlatives = prompts;
+    state.reports = preloaded;
     state.version = v + 1;
     audit('reset', `Game reset (backup: ${path.basename(backup)})`);
     commit(null);
