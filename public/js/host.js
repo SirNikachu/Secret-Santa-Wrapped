@@ -18,7 +18,7 @@ function login(p) {
       localStorage.setItem('ss-host-pin', p);
     } else {
       authed = false;
-      if (p) toast('Wrong PIN. It is printed in the server window.', true);
+      if (p) toast(res && /Too many/.test(res.error) ? res.error : 'Wrong PIN. It is printed in the server window.', true);
       renderLogin();
     }
   });
@@ -29,8 +29,8 @@ SS.onState((s) => { if (authed && s.host) render(s); });
 function renderLogin() {
   app.innerHTML = `<div class="wrap-host login">
     <div class="display" style="font-size:2.4rem">Host controls</div>
-    <p class="muted">Enter the 4-digit host PIN shown in the server window.</p>
-    <input id="pin" type="tel" inputmode="numeric" maxlength="8" autocomplete="off" value="">
+    <p class="muted">Enter the host PIN shown in the server window.</p>
+    <input id="pin" type="text" autocomplete="off" autocapitalize="none" autocorrect="off" spellcheck="false" maxlength="64" value="">
     <button class="btn gold big" id="go" style="max-width:240px">Unlock</button>
   </div>`;
   const go = () => login(document.getElementById('pin').value.trim());
