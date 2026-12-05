@@ -340,6 +340,9 @@ function reactionBar(s) {
   return `<div class="react-dock"><div class="react-bar">${(s.reactions || []).map((e) => `<button class="react" data-e="${e}">${e}</button>`).join('')}</div></div>`;
 }
 
+let snapMoreOpen = false;
+const photoCount = (s, r) => (s.openings || []).filter((o) => o.recipient === r).length;
+
 function renderLive(s, me) {
   stopStory();
   const cur = s.current;
@@ -364,7 +367,9 @@ function renderLive(s, me) {
       live = `<div class="live" style="background:${bg};color:var(--ink)">${shapes(8, ['rgba(255,255,255,.25)'], 3)}<div class="layer">
         <div class="row" style="justify-content:center">${avatar(cur.giver, 84, 'pop')}<div class="display" style="font-size:2rem">→</div>${avatar(r, 84)}</div>
         <div class="verdict">${verdict}</div>
-        <p style="font-weight:700">${esc(SS.name(cur.giver))} is ${esc(r === me.id ? 'your' : SS.name(r) + "'s")} Santa${!own && myGuess && !right ? ` · you said ${esc(myGuess === me.id ? 'you' : SS.name(myGuess))}` : ''}</p></div></div>`;
+        <p style="font-weight:700">${esc(SS.name(cur.giver))} is ${esc(r === me.id ? 'your' : SS.name(r) + "'s")} Santa${!own && myGuess && !right ? ` · you said ${esc(myGuess === me.id ? 'you' : SS.name(myGuess))}` : ''}</p>
+        ${r === me.id ? '' : `<button class="btn big snap-btn" data-snap="${r}">📸 Snap ${esc(SS.name(r))} opening it</button>`}
+        ${photoCount(s, r) ? `<div class="snap-count">${photoCount(s, r)} photo${photoCount(s, r) === 1 ? '' : 's'} on the TV</div>` : ''}</div></div>`;
     }
   } else {
     live = `<div class="live" style="background:var(--night-2)"><div class="display">Reveal time 🎄</div><p class="muted" style="font-weight:700">Watch the TV.</p></div>`;
@@ -375,11 +380,19 @@ function renderLive(s, me) {
     ? `<div class="card mini-lb" style="margin-top:16px"><div class="row" style="justify-content:space-between;margin-bottom:6px"><b>Live leaderboard</b><span class="muted">${lb.revealedCount}/${s.participants.length} revealed</span></div>
       ${lb.rows.slice(0, 12).map((r) => `<div class="r ${r.id === me.id ? 'me' : ''}"><span class="n">${r.rank}</span>${avatar(r.id, 32)}<span class="grow">${esc(SS.name(r.id))}${r.lock === 'win' ? ' 🔒✓' : r.lock === 'loss' ? ' 🔒✗' : ''}</span><span>${r.points} pts</span></div>`).join('')}</div>`
     : '';
+  // Late photos: any revealed gift (other than your own) can still get a picture.
+  const others = s.revealed.map((x) => x.recipient).filter((r) => r !== me.id && !(cur && cur.stage === 'revealed' && cur.recipient === r));
+  const snapMore = others.length
+    ? `<details class="card snap-more" style="margin-top:16px" ${snapMoreOpen ? 'open' : ''}><summary><b>📸 Add a photo of another gift</b></summary><div class="snap-grid">${others.map((r) => `<button class="snap-tile" data-snap="${r}">${avatar(r, 44)}${esc(SS.name(r))}</button>`).join('')}</div></details>`
+    : '';
   app.innerHTML = `<div class="screen" style="padding-bottom:110px">
     ${mine ? `<div class="row" style="justify-content:space-between;margin-bottom:12px;font-weight:800"><span>You: ${mine.points} pts · ${mine.correct} correct</span><span class="chip ok">#${mine.rank}</span></div>` : ''}
-    ${live}${mini}
+    ${live}${mini}${snapMore}
     ${reactionBar(s)}
   </div>`;
+  app.querySelectorAll('[data-snap]').forEach((b) => (b.onclick = () => snapOpening(b.dataset.snap)));
+  const sm = app.querySelector('.snap-more');
+  if (sm) sm.ontoggle = () => (snapMoreOpen = sm.open);
   app.querySelectorAll('.react').forEach((b) =>
     (b.onclick = () => {
       SS.socket.emit('player:react', { e: b.dataset.e });
@@ -415,6 +428,10 @@ function storyCards(s, me) {
   }
   if (P.mySanta) {
     cards.push({ t: T[1], html: `<div class="kick">Your Secret Santa was…</div>${avatar(P.mySanta, 180, 'pop')}<div class="display">${esc(SS.name(P.mySanta))}</div><div class="text">${P.submitted ? (P.guessedMySanta ? 'And you knew it. ✓' : 'You did not see that coming. ✗') : ''} ${P.mySantaCaughtBy} of ${P.mySantaOf} others figured it out.</div>` });
+  }
+  const myPhoto = (s.openings || []).find((o) => o.recipient === me.id);
+  if (myPhoto) {
+    cards.push({ t: T[7], html: `<div class="kick">📸 Caught on camera</div><img class="story-photo pop" src="${esc(myPhoto.url)}" alt="You opening your gift"><div class="text">You, opening ${P.mySanta ? esc(SS.name(P.mySanta)) + "'s" : 'your'} gift.</div>` });
   }
   const sq = P.suspectedBy === 0 ? 'Nobody suspected you once. Suspiciously innocent.' : P.suspectedBy >= 4 ? 'People clearly think you are up to something.' : 'Under mild suspicion.';
   cards.push({ t: T[4], html: `<div class="kick">You were suspected</div><div class="display giant">${P.suspectedBy}×</div><div class="text">${sq}</div>` });

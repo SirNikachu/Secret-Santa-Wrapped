@@ -152,7 +152,8 @@ function reveal(s) {
   } else {
     now = `<div class="now"><div class="row" style="justify-content:center">${avatar(cur.giver, 72)}<div class="display">→</div>${avatar(cur.recipient, 72)}</div>
       <div class="display">${esc(SS.name(cur.giver))} → ${esc(SS.name(cur.recipient))}</div>
-      <p class="muted">${cur.correctCount} of ${cur.eligibleVoters} guessed it.</p></div>`;
+      <p class="muted">${cur.correctCount} of ${cur.eligibleVoters} guessed it.</p>
+      <button class="btn ghost big" data-snap="${cur.recipient}">📸 Snap ${esc(SS.name(cur.recipient))} opening it</button></div>`;
   }
   const unrevealed = s.host.unrevealed;
   const tiles = s.participants
@@ -172,7 +173,17 @@ function reveal(s) {
     <div class="row"><button class="btn grow ${s.tvMode === 'auto' ? 'gold' : 'ghost'}" data-tv="auto">Reveal</button><button class="btn grow ${s.tvMode === 'leaderboard' ? 'gold' : 'ghost'}" data-tv="leaderboard">Leaderboard</button></div>
     <div class="sec">Grand finale</div>
     <button class="btn ${all ? 'mint' : 'ghost'} big" id="finale">✨ Start Secret Santa Wrapped${all ? '' : ` (${unrevealed.length} unrevealed)`}</button>
-    ${revealedList ? `<div class="sec">Revealed (tap Correct if the real gift says otherwise)</div>${revealedList}` : ''}`;
+    ${revealedList ? `<div class="sec">Revealed (tap Correct if the real gift says otherwise)</div>${revealedList}` : ''}
+    ${photoWall(s)}`;
+}
+
+// Gift-opening photos everyone has sent; the host can take any down.
+function photoWall(s) {
+  const list = s.openings || [];
+  return `<div class="sec">📸 Gift photos · ${list.length}</div>
+    ${list.length
+      ? `<div class="photo-wall">${list.map((o) => `<div class="pw"><img src="${esc(o.url)}" alt=""><div class="pw-n">${esc(SS.name(o.recipient))}${o.by ? ` · by ${esc(SS.name(o.by))}` : ''}</div><button class="btn danger small" data-unsnap="${o.id}">Remove</button></div>`).join('')}</div>`
+      : '<p class="muted">After each reveal, anyone can snap the gift being opened from their phone. Photos pop up on the TV and end up in the finale collage.</p>'}`;
 }
 
 // ---------- finale ----------
@@ -186,7 +197,8 @@ function finale(s) {
     <div class="slides-list">${slides.map((sl, k) => `<button class="${k === i ? 'on' : ''}" data-slide="${k}"><b>${k + 1}</b>${esc(sl.title)}</button>`).join('')}</div>
     <div class="sec">Options</div>
     <label class="row card" style="cursor:pointer"><input type="checkbox" id="elf" ${s.settings.showElf ? 'checked' : ''} style="width:22px;height:22px"><span class="grow">Show the (good-natured) Delusional Elf award</span></label>
-    <button class="btn ghost big" id="back-reveal" style="margin-top:10px">◀ Back to reveal</button>`;
+    <button class="btn ghost big" id="back-reveal" style="margin-top:10px">◀ Back to reveal</button>
+    ${photoWall(s)}`;
 }
 
 function footer(s) {
@@ -262,6 +274,8 @@ function bind(s) {
   const elf = $('elf');
   if (elf) elf.onchange = () => act('host:setting', { showElf: elf.checked });
   on('back-reveal', () => act('host:backToReveal'));
+  app.querySelectorAll('[data-snap]').forEach((b) => (b.onclick = () => snapOpening(b.dataset.snap)));
+  app.querySelectorAll('[data-unsnap]').forEach((b) => (b.onclick = () => { if (confirm('Take this photo off the TV and the finale?')) act('host:opening:remove', { id: b.dataset.unsnap }); }));
   on('reset', () => { const t = prompt('Type RESET to wipe the game (names & photos are kept):'); if (t) act('host:reset', { confirm: t }); });
 }
 

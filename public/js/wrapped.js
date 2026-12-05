@@ -126,6 +126,15 @@ function leaderboardHtml(rows, nonSubmitters, eligibleLabel) {
   return `<div class="lb">${list}</div>${ns}${eligibleLabel ? `<div class="lb-foot">${eligibleLabel}</div>` : ''}`;
 }
 
+/** Up to 12 photos for the collage: everyone's first photo, then extras, in reveal order. */
+function pickCollage(openings) {
+  const seen = new Set();
+  const firsts = [];
+  const extras = [];
+  for (const o of openings) (seen.has(o.recipient) ? extras : (seen.add(o.recipient), firsts)).push(o);
+  return firsts.concat(extras).slice(0, 12);
+}
+
 /** Returns [{ key, title, html }] for the current state. */
 function buildSlides(view) {
   const w = view.wrapped;
@@ -275,6 +284,14 @@ function buildSlides(view) {
   add('board', 'Final leaderboard', `
     ${kicker('🏆 Final leaderboard', 0.1)}
     ${leaderboardHtml(w.board, w.nonSubmitters, `Points = correct guesses (max ${w.maxScore}, your own gift never counts) + 1 for a lock that hit, −1 for a lock that missed`)}`, 'wide');
+
+  const pics = pickCollage(view.openings || []);
+  if (pics.length) {
+    const size = pics.length <= 2 ? 30 : pics.length <= 4 ? 22 : pics.length <= 6 ? 18 : pics.length <= 8 ? 15.5 : 12.5;
+    add('photos', 'The unwrapping', `
+      ${kicker('📸 The unwrapping', 0.1)}
+      <div class="collage" style="--pw:${size}vw">${pics.map((o, k) => `<div class="pop" style="--d:${0.3 + k * 0.25}s"><figure class="polaroid" style="--r:${((k * 37) % 11) - 5}deg"><img src="${esc(o.url)}" alt=""><figcaption>${esc(SS.name(o.recipient))}</figcaption></figure></div>`).join('')}</div>`, 'wide');
+  }
 
   add('outro', 'Outro', `
     ${big('Merry<br>Christmas!', 0.2, 'mega')}

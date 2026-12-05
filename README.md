@@ -3,8 +3,8 @@
 A live party game: everyone guesses who is whose Secret Santa on their phone, the TV reveals each
 pairing with drumrolls and confetti, and the night ends with a year-in-review style **"Wrapped"** show.
 
-One Node server runs on the laptop that's plugged into the TV. Phones join over the same Wi-Fi.
-No accounts, no cloud, nothing to deploy.
+One Node server runs on the laptop that's plugged into the TV. Phones join over the same Wi-Fi, or from
+anywhere (mobile data, another house) with `npm run party`. No accounts, nothing to deploy.
 
 | Screen | Open on | URL |
 |---|---|---|
@@ -16,6 +16,21 @@ No accounts, no cloud, nothing to deploy.
 
 1. Install Node.js 18+ (already on this laptop).
 2. In this folder: `npm install`
+
+## Guests not on the Wi-Fi? `npm run party`
+
+`npm run party` starts the game **plus** a free Cloudflare quick tunnel, which gives the laptop a temporary
+public link like `https://some-random-words.trycloudflare.com`. Phones can join on Wi-Fi **or** mobile data.
+
+- Needs `cloudflared` once: `winget install --id Cloudflare.cloudflared` (already installed on this laptop).
+- The link prints in the window after a few seconds, and the **TV's QR code switches to it by itself**.
+  Ben's host page and the TV can use either link.
+- The link is **new every time** the server restarts, so start it once and leave it running. If the laptop loses
+  internet, the tunnel drops and the QR goes back to the Wi-Fi link; restart to get a new internet link.
+- Anyone with the link can open the game, so:
+  - use a longer host PIN: `$env:HOST_PIN="tinsel-2026"; npm run party`. After 5 wrong PINs from one device, that device is locked
+    out for 5 minutes.
+  - have everyone tap their name early. A claimed name is tied to that phone, and only Ben can release it.
 
 ## Party day
 
@@ -42,6 +57,10 @@ No accounts, no cloud, nothing to deploy.
    Use **TV shows → Leaderboard** any time.
    - Phones get a row of **live reaction** emojis (😱 🎯 🤡 🔥 …) that float up on the TV with the sender's face.
    - After each reveal the TV calls out **lock hits/busts, hot streaks (3+ in a row), broken streaks and big climbs**.
+   - **📸 Gift photos:** once a gift is revealed, anyone's phone (and Ben's) shows **Snap ___ opening it**. The photo
+     pops onto the TV as a polaroid, and the finale gets a **📸 The unwrapping** collage. Late photos can be added
+     from **Add a photo of another gift**. Up to 4 photos per gift; Ben can remove any from the host page.
+     The person opening the gift also gets their photo in their personal Wrapped.
 7. **✨ Start Secret Santa Wrapped**, then press **Next ▶** on the host phone to step through the slides.
    At the same time, everyone's phone plays their own personal Wrapped story: score, rank, lock result,
    **detective personality**, their Santa, superlatives they won, and a scorecard with **📸 Save as image**
@@ -79,7 +98,8 @@ whole draw, and Ben only has to press Reveal.
 Intro → total guesses → group accuracy → 🔒 Locks of the night → 🔎 Master Detective → 🔥 Hottest streak →
 🕵️ Usual Suspect → 🐝 Christmas Hive Mind → 🕶️ Secret Agent → 🌀 Plot Twist → ❌ Most common wrong guess
 (when different from Plot Twist) → 🧝 Delusional Elf (host can switch it off) → 🏆 Superlatives →
-🧠 Detective personalities → 🔥 heatmap → 🎄 gift network → 🏆 final leaderboard → outro.
+🧠 Detective personalities → 🔥 heatmap → 🎄 gift network → 🏆 final leaderboard → 📸 The unwrapping
+(gift-opening photo collage) → outro.
 
 Slides with nothing to show (no locks, no votes, no 3+ streak) are skipped automatically.
 
@@ -99,6 +119,9 @@ node test/simulate.js http://localhost:3001 1234 lobby Nik,Sai,Ben
 
 Open `http://localhost:3001/tv` to watch. The `stopAt` argument (`lobby`, `locked`, `reveal`, `finale`)
 stops the bots part-way through. `npm test` checks the scoring rules.
+
+To rehearse over the internet link, start with `npm run party` and point the bots at the trycloudflare URL instead.
+Add `--pin-lockout` at the end to also test the wrong-PIN lockout (it locks *your* device out of the host page for 5 min).
 
 Host → Danger zone → **Reset game** wipes guesses and reveals but keeps names and photos (a backup is saved).
 

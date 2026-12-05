@@ -107,3 +107,12 @@ body { min-height: 100dvh; }
 .chips { display: flex; flex-wrap: wrap; gap: 8px; }
 .idea { border: 0; background: rgba(255, 204, 51, 0.14); color: var(--cream); font-weight: 700; font-size: 0.88rem; padding: 8px 12px; border-radius: 99px; box-shadow: inset 0 0 0 1.5px rgba(255, 204, 51, 0.5); }
 .idea:active { transform: scale(0.95); }
+
+/* gift-opening photos */
+.snap-btn { margin-top: 14px; background: var(--ink); color: #fff; }
+.snap-count { margin-top: 8px; font-weight: 800; font-size: 0.85rem; opacity: 0.75; }
+.snap-more summary { cursor: pointer; list-style: none; }
+.snap-more summary::-webkit-details-marker { display: none; }
+.snap-grid { display: grid; grid-template-columns: repeat(4, 1fr); gap: 10px; margin-top: 12px; }
+.snap-tile { border: 0; background: var(--night-2); color: inherit; border-radius: 16px; padding: 10px 4px; display: flex; flex-direction: column; align-items: center; gap: 6px; font-weight: 800; font-size: 0.8rem; }
+.story-photo { width: min(78vw, 360px); max-height: 46vh; object-fit: cover; border-radius: 18px; border: 8px solid #fff; box-shadow: 0 14px 40px rgba(0,0,0,.35); transform: rotate(-3deg); }

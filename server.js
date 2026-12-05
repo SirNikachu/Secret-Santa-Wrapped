@@ -49,6 +49,7 @@ function freshGame(participants) {
     locks: {}, // playerId -> recipientId   "lock of the night" (+1 bonus if right, -1 if wrong)
     superlatives: DEFAULT_SUPERLATIVES.map((text) => ({ id: newId(), text })),
     supVotes: {}, // playerId -> { promptId: personId }
+    openings: [], // [{ id, recipient, by, url, at }]  gift-opening photos, public once that gift is revealed
   };
 }
 
@@ -63,6 +64,7 @@ if (process.env.HOST_PIN) state.hostPin = process.env.HOST_PIN;
 state.hints ||= {};
 state.locks ||= {};
 state.supVotes ||= {};
+state.openings ||= [];
 state.superlatives ||= DEFAULT_SUPERLATIVES.map((text) => ({ id: newId(), text }));
 
 let saveTimer = null;
@@ -95,13 +97,72 @@ function lanAddress() {
   candidates.sort((a, b) => b.score - a.score);
   return candidates[0] ? candidates[0].address : 'localhost';
 }
-const BASE_URL = (process.env.PUBLIC_URL || `http://${lanAddress()}:${PORT}`).replace(/\/$/, '');
-const JOIN_URL = `${BASE_URL}/play`;
+let BASE_URL = '';
+let JOIN_URL = '';
 let JOIN_QR = '';
-QRCode.toDataURL(JOIN_URL, { margin: 1, width: 480, color: { dark: '#14072bff', light: '#ffffffff' } }).then((q) => {
-  JOIN_QR = q;
-  broadcast();
-});
+function setBaseUrl(url) {
+  BASE_URL = url.replace(/\/$/, '');
+  JOIN_URL = `${BASE_URL}/play`;
+  const want = JOIN_URL;
+  QRCode.toDataURL(want, { margin: 1, width: 480, color: { dark: '#14072bff', light: '#ffffffff' } }).then((q) => {
+    if (want !== JOIN_URL) return; // a newer URL arrived meanwhile
+    JOIN_QR = q;
+    if (typeof broadcast === 'function') broadcast();
+  });
+}
+setBaseUrl(process.env.PUBLIC_URL || `http://${lanAddress()}:${PORT}`);
+
+// ---------- optional internet access: Cloudflare quick tunnel ----------
+// `npm run party` (or TUNNEL=1) starts cloudflared, which gives this laptop a temporary
+// https://<random>.trycloudflare.com address that works from any network, mobile data included.
+const TUNNEL = process.argv.includes('--tunnel') || process.env.TUNNEL === '1';
+function findCloudflared() {
+  const candidates = [
+    process.env.CLOUDFLARED,
+    path.join(__dirname, 'bin', process.platform === 'win32' ? 'cloudflared.exe' : 'cloudflared'),
+    'C:\\Program Files (x86)\\cloudflared\\cloudflared.exe',
+    'C:\\Program Files\\cloudflared\\cloudflared.exe',
+    process.env.LOCALAPPDATA && path.join(process.env.LOCALAPPDATA, 'Microsoft', 'WinGet', 'Links', 'cloudflared.exe'),
+  ].filter(Boolean);
+  return candidates.find((c) => fs.existsSync(c)) || 'cloudflared'; // last resort: whatever is on PATH
+}
+let tunnelProc = null;
+function startTunnel() {
+  const { spawn } = require('child_process');
+  const exe = findCloudflared();
+  console.log(`  🌐 Starting internet link (${exe === 'cloudflared' ? 'cloudflared from PATH' : exe})…`);
+  tunnelProc = spawn(exe, ['tunnel', '--no-autoupdate', '--url', `http://localhost:${PORT}`], { stdio: ['ignore', 'pipe', 'pipe'], windowsHide: true });
+  let found = false;
+  const scan = (chunk) => {
+    const m = /https:\/\/[a-z0-9-]+\.trycloudflare\.com/i.exec(String(chunk));
+    if (m && !found) {
+      found = true;
+      setBaseUrl(m[0]);
+      const line = '-'.repeat(58);
+      console.log(`\n${line}\n  🌐 Internet link is live (works on Wi-Fi AND mobile data)\n${line}`);
+      console.log(`  Players join:       ${JOIN_URL}`);
+      console.log(`  Host (Ben's phone): ${BASE_URL}/host`);
+      console.log(`  TV (this laptop):   http://localhost:${PORT}/tv   (its QR now shows the internet link)`);
+      if (String(state.hostPin).length < 6) console.log(`  ⚠️  Host PIN ${state.hostPin} is short for a public link. Restart with a longer one:  $env:HOST_PIN="something-longer"; npm run party`);
+      console.log(`  The link changes every time you restart. Give it ~10 seconds to start working.\n${line}\n`);
+    }
+  };
+  tunnelProc.stdout.on('data', scan);
+  tunnelProc.stderr.on('data', scan);
+  tunnelProc.on('error', (e) => {
+    console.log(`\n  ⚠️  Couldn't start cloudflared (${e.code || e.message}). Install it with:\n       winget install --id Cloudflare.cloudflared\n     The game still works on the local Wi-Fi link above.\n`);
+  });
+  tunnelProc.on('exit', (code) => {
+    tunnelProc = null;
+    if (found) {
+      console.log(`\n  ⚠️  The internet link stopped (code ${code}). Switching the QR back to the Wi-Fi link. Restart the server for a new internet link.\n`);
+      setBaseUrl(process.env.PUBLIC_URL || `http://${lanAddress()}:${PORT}`);
+    }
+  });
+}
+const stopTunnel = () => { if (tunnelProc) { tunnelProc.kill(); tunnelProc = null; } };
+process.on('exit', stopTunnel);
+for (const sig of ['SIGINT', 'SIGTERM', 'SIGHUP']) process.on(sig, () => { stopTunnel(); process.exit(0); });
 
 // ---------- views (what each kind of screen may see) ----------
 function publicView() {
@@ -132,6 +193,7 @@ function publicView() {
     hints: publicHints(),
     superlatives: state.superlatives.map((sp) => ({ id: sp.id, text: sp.text })),
     reactions: REACTIONS,
+    openings: showResults ? publicOpenings() : [],
     settings: state.settings,
     revealed: [],
     current: null,
@@ -167,6 +229,11 @@ function publicView() {
   }
   if (state.phase === 'finale') view.wrapped = L.wrapped(state);
   return view;
+}
+
+// Photos of revealed gifts only (if a gift is un-revealed, its photos hide again).
+function publicOpenings() {
+  return state.openings.filter((o) => state.revealed.includes(o.recipient)).map(({ id, recipient, by, url }) => ({ id, recipient, by, url }));
 }
 
 function publicHints() {
@@ -208,6 +275,35 @@ function playerView(playerId) {
   return view;
 }
 
+/** Decode a data: URL image into the photos folder. Returns { url } or { error }. */
+function savePhoto(dataUrl, prefix) {
+  const m = /^data:image\/(jpeg|png|webp);base64,(.+)$/.exec(String(dataUrl || ''));
+  if (!m) return { error: 'Photo must be a JPEG, PNG or WebP image.' };
+  const buf = Buffer.from(m[2], 'base64');
+  if (buf.length > 5e6) return { error: 'Photo is too large.' };
+  const file = `${prefix}-${Date.now()}-${crypto.randomBytes(3).toString('hex')}.${m[1] === 'jpeg' ? 'jpg' : m[1]}`;
+  fs.writeFileSync(path.join(PHOTO_DIR, file), buf);
+  return { url: `/photos/${file}` };
+}
+
+const MAX_OPENINGS_PER_GIFT = 4;
+
+// Host PIN brute-force guard (matters once the game is reachable from the internet).
+const pinFails = new Map(); // client address -> { n, until }
+function clientAddr(headers, fallback) {
+  return String(headers['cf-connecting-ip'] || (headers['x-forwarded-for'] || '').split(',')[0] || fallback || '?').trim();
+}
+function pinCheck(addr, pin) {
+  const now = Date.now();
+  const f = pinFails.get(addr) || { n: 0, until: 0 };
+  if (f.until > now) return `Too many wrong PINs. Try again in ${Math.ceil((f.until - now) / 60000)} min.`;
+  if (String(pin) === String(state.hostPin)) { pinFails.delete(addr); return null; }
+  f.n++;
+  if (f.n >= 5) { f.n = 0; f.until = now + 5 * 60000; }
+  pinFails.set(addr, f);
+  return 'Wrong host PIN.';
+}
+
 // ---------- realtime ----------
 const app = express();
 const server = http.createServer(app);
@@ -241,7 +337,8 @@ io.on('connection', (socket) => {
   socket.on('hello', (msg, cb) => {
     msg = msg || {};
     if (msg.role === 'host') {
-      if (String(msg.pin) !== String(state.hostPin)) return reply(cb, 'Wrong host PIN.');
+      const err = pinCheck(clientAddr(socket.handshake.headers, socket.handshake.address), msg.pin);
+      if (err) return reply(cb, err);
       socket.data.role = 'host';
     } else if (msg.role === 'player') {
       socket.data.role = 'player';
@@ -373,6 +470,26 @@ io.on('connection', (socket) => {
     io.to('tv').emit('react', { e, id: me.id });
   });
 
+  // Gift-opening photo: any player or the host can snap a revealed gift being opened.
+  socket.on('photo:opening', ({ recipientId, dataUrl } = {}, cb) => {
+    const me = player();
+    if (!me && !isHost()) return reply(cb, 'Pick your name first.');
+    if (!['reveal', 'finale'].includes(state.phase)) return reply(cb, 'Photos open once the reveal starts.');
+    if (!state.revealed.includes(recipientId)) return reply(cb, "That gift hasn't been revealed yet.");
+    const now = Date.now();
+    if (socket.data.lastPhoto && now - socket.data.lastPhoto < 4000) return reply(cb, 'One sec, still sending your last photo.');
+    if (state.openings.filter((o) => o.recipient === recipientId).length >= MAX_OPENINGS_PER_GIFT)
+      return reply(cb, `${nameOf(recipientId)}'s gift already has ${MAX_OPENINGS_PER_GIFT} photos. The host can remove one.`);
+    const saved = savePhoto(dataUrl, 'opening-' + recipientId);
+    if (saved.error) return reply(cb, saved.error);
+    socket.data.lastPhoto = now;
+    const o = { id: newId(), recipient: recipientId, by: me ? me.id : null, url: saved.url, at: new Date().toISOString() };
+    state.openings.push(o);
+    reply(cb);
+    io.to('tv').emit('opening', { id: o.id, recipient: o.recipient, by: o.by, url: o.url });
+    commit('opening', `${me ? me.name : 'Host'} added a photo of ${nameOf(recipientId)}'s gift`);
+  });
+
   // ----- host actions -----
   const hostOnly = (name, fn) =>
     socket.on(name, (msg, cb) => {
@@ -450,15 +567,17 @@ io.on('connection', (socket) => {
       commit('photo', `Removed ${p.name}'s photo`);
       return;
     }
-    const m = /^data:image\/(jpeg|png|webp);base64,(.+)$/.exec(String(dataUrl || ''));
-    if (!m) return 'Photo must be a JPEG, PNG or WebP image.';
-    const buf = Buffer.from(m[2], 'base64');
-    if (buf.length > 5e6) return 'Photo is too large.';
-    const ext = m[1] === 'jpeg' ? 'jpg' : m[1];
-    const file = `${p.id}-${Date.now()}.${ext}`;
-    fs.writeFileSync(path.join(PHOTO_DIR, file), buf);
-    p.photo = `/photos/${file}`;
+    const saved = savePhoto(dataUrl, p.id);
+    if (saved.error) return saved.error;
+    p.photo = saved.url;
     commit('photo', `Updated ${p.name}'s photo`);
+  });
+
+  hostOnly('host:opening:remove', ({ id }) => {
+    const o = state.openings.find((x) => x.id === id);
+    if (!o) return 'Photo not found.';
+    state.openings = state.openings.filter((x) => x.id !== id);
+    commit('opening-remove', `Removed a photo of ${nameOf(o.recipient)}'s gift`);
   });
 
   hostOnly('host:hint:remove', ({ id }) => {
@@ -624,7 +743,8 @@ const csvCell = (v) => {
 };
 
 app.get('/export.csv', (req, res) => {
-  if (String(req.query.pin) !== String(state.hostPin)) return res.status(403).send('Host PIN required.');
+  const pinErr = pinCheck(clientAddr(req.headers, req.socket.remoteAddress), req.query.pin);
+  if (pinErr) return res.status(403).send(pinErr);
   if (state.phase !== 'finale') return res.status(400).send('Export unlocks in the Wrapped finale, so it can never spoil an unrevealed pairing.');
   const key = L.answerKey(state);
   const lines = [];
@@ -668,5 +788,10 @@ server.listen(PORT, '0.0.0.0', () => {
   console.log(`  Players join:       ${JOIN_URL}`);
   console.log(`  Host (Ben's phone): ${BASE_URL}/host`);
   console.log(`  Host PIN:           ${state.hostPin}`);
-  console.log(`${line}\n  Phones must be on the same Wi-Fi as this laptop.\n  If Windows asks about the firewall, allow Private networks.\n${line}\n`);
+  console.log(
+    TUNNEL
+      ? `${line}\n  Wi-Fi link above works now; the internet link prints below in a few seconds.\n${line}\n`
+      : `${line}\n  Phones must be on the same Wi-Fi as this laptop.\n  If Windows asks about the firewall, allow Private networks.\n  Guests not on the Wi-Fi? Run  npm run party  instead.\n${line}\n`
+  );
+  if (TUNNEL) startTunnel();
 });

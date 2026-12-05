@@ -196,4 +196,46 @@ window.namesList = (ids) => {
   return n.length <= 1 ? n.join('') : n.slice(0, -1).join(', ') + ' & ' + n[n.length - 1];
 };
 
+/** Shrink a photo file to a JPEG data URL whose longest side is at most `max` px (keeps uploads small on mobile data). */
+window.shrinkPhoto = (file, max) =>
+  new Promise((resolve, reject) => {
+    const img = new Image();
+    img.onload = () => {
+      const k = Math.min(1, max / Math.max(img.width, img.height));
+      const c = document.createElement('canvas');
+      c.width = Math.round(img.width * k);
+      c.height = Math.round(img.height * k);
+      c.getContext('2d').drawImage(img, 0, 0, c.width, c.height);
+      URL.revokeObjectURL(img.src);
+      resolve(c.toDataURL('image/jpeg', 0.82));
+    };
+    img.onerror = () => reject(new Error("Couldn't read that image. Try a JPG or PNG."));
+    img.src = URL.createObjectURL(file);
+  });
+
+/** Upload a gift-opening photo for a revealed recipient. Shared by player and host phones. */
+let openingInput = null;
+window.snapOpening = (recipientId) => {
+  if (!openingInput) {
+    openingInput = document.createElement('input');
+    openingInput.type = 'file';
+    openingInput.accept = 'image/*';
+    openingInput.className = 'hidden';
+    document.body.appendChild(openingInput); // lives outside #app so re-renders can't remove it mid-camera
+  }
+  openingInput.value = '';
+  openingInput.onchange = async () => {
+    const f = openingInput.files[0];
+    if (!f) return;
+    toast('Sending photo… 📸');
+    try {
+      const r = await act('photo:opening', { recipientId, dataUrl: await shrinkPhoto(f, 1280) });
+      if (r.ok) toast(`Photo of ${SS.name(recipientId)}'s gift is on the TV! 🎉`);
+    } catch (e) {
+      toast(e.message, true);
+    }
+  };
+  openingInput.click();
+};
+
 if (SS.reduceMotion) document.documentElement.classList.add('reduce-motion');

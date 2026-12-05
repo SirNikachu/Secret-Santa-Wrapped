@@ -68,7 +68,12 @@ function lobby(s) {
   document.getElementById('lgrid').innerHTML = lobbyGrid(s);
   document.getElementById('ev-name').textContent = s.eventName;
   const q = stage.querySelector('.qr');
-  if (s.qr && !q.querySelector('img')) q.insertAdjacentHTML('afterbegin', `<img src="${s.qr}" alt="Join QR code">`);
+  // The QR can change while the TV is open (e.g. the internet link comes up a few seconds after start).
+  const qi = q.querySelector('img');
+  if (s.qr && !qi) q.insertAdjacentHTML('afterbegin', `<img src="${s.qr}" alt="Join QR code">`);
+  else if (s.qr && qi.getAttribute('src') !== s.qr) qi.setAttribute('src', s.qr);
+  const ju = s.joinUrl.replace(/^https?:\/\//, '');
+  if (document.getElementById('join-url').textContent !== ju) document.getElementById('join-url').textContent = ju;
   const c = s.counts;
   if (!document.getElementById('ticker').dataset.on) { document.getElementById('ticker').dataset.on = '1'; tickClue(); }
   document.getElementById('lfoot').innerHTML = `<span><b>${c.joined}</b> / ${c.total} joined</span><span><b>${c.submitted}</b> predictions in</span>`;
@@ -208,6 +213,32 @@ SS.socket.on('react', ({ e, id }) => {
   setTimeout(() => el.remove(), 3600);
 });
 
+// ---------- gift-opening photos pop up as polaroids ----------
+const photoQueue = [];
+let photoShowing = false;
+SS.socket.on('opening', (o) => {
+  photoQueue.push(o);
+  if (!photoShowing) nextPhoto();
+});
+function nextPhoto() {
+  const o = photoQueue.shift();
+  if (!o) { photoShowing = false; return; }
+  photoShowing = true;
+  const img = new Image();
+  const done = () => {
+    const el = document.createElement('div');
+    el.className = 'photo-pop';
+    el.innerHTML = `<div class="polaroid"><img src="${esc(o.url)}" alt=""><div class="cap">📸 ${esc(SS.name(o.recipient))} opens the gift${o.by ? `<small>snapped by ${esc(SS.name(o.by))}</small>` : ''}</div></div>`;
+    document.body.appendChild(el);
+    SS.sound.chime();
+    setTimeout(() => el.classList.add('out'), 6500);
+    setTimeout(() => { el.remove(); nextPhoto(); }, 7200);
+  };
+  img.onload = done;
+  img.onerror = () => nextPhoto();
+  img.src = o.url;
+}
+
 function leaderboard(s) {
   const lb = s.leaderboard || { rows: [], nonSubmitters: [], revealedCount: 0 };
   const html = `<div class="kicker" style="color:var(--gold)">${lb.revealedCount} of ${s.participants.length} revealed</div><h2>Live leaderboard</h2>${Wrapped.leaderboardHtml(lb.rows, lb.nonSubmitters)}`;
@@ -243,7 +274,7 @@ function finale(s) {
     const dots = `<div class="progress-dots" style="color:${Wrapped.THEMES[i % Wrapped.THEMES.length].fg}">${slides.map((_, k) => `<span class="${k <= i ? 'on' : ''}"></span>`).join('')}</div>`;
     return slides[i].html.replace('<section class="slide', `${dots}<section class="slide`);
   }, () => {
-    if (['detective', 'hive', 'outro', 'board'].includes(slides[i].key)) setTimeout(() => confetti(240), 900);
+    if (['detective', 'hive', 'outro', 'board', 'photos'].includes(slides[i].key)) setTimeout(() => confetti(240), 900);
     if (['twist', 'agent'].includes(slides[i].key)) SS.sound.drumroll(1.6);
   });
 }

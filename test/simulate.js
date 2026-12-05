@@ -16,6 +16,23 @@ const call = (s, ev, msg) => new Promise((res) => s.emit(ev, msg || {}, res));
 const last = (s) => new Promise((res) => s.once('state', res));
 const wait = (ms) => new Promise((r) => setTimeout(r, ms));
 
+// A small coloured PNG (stand-in for a gift-opening photo), no image library needed.
+function testPhoto(hue) {
+  const zlib = require('zlib');
+  const W = 320, H = 240;
+  const raw = Buffer.alloc((W * 3 + 1) * H);
+  for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) {
+    const o = y * (W * 3 + 1) + 1 + x * 3, t = (x + y) / (W + H);
+    raw[o] = (hue * 97 + 255 * t) % 256; raw[o + 1] = (hue * 53 + 120) % 256; raw[o + 2] = 255 - 200 * t;
+  }
+  const crcT = Array.from({ length: 256 }, (_, n) => { let c = n; for (let k = 0; k < 8; k++) c = c & 1 ? 0xedb88320 ^ (c >>> 1) : c >>> 1; return c >>> 0; });
+  const crc = (b) => { let c = 0xffffffff; for (const v of b) c = crcT[(c ^ v) & 255] ^ (c >>> 8); return (c ^ 0xffffffff) >>> 0; };
+  const chunk = (type, data) => { const len = Buffer.alloc(4); len.writeUInt32BE(data.length); const td = Buffer.concat([Buffer.from(type), data]); const c = Buffer.alloc(4); c.writeUInt32BE(crc(td)); return Buffer.concat([len, td, c]); };
+  const ihdr = Buffer.alloc(13); ihdr.writeUInt32BE(W, 0); ihdr.writeUInt32BE(H, 4); ihdr[8] = 8; ihdr[9] = 2;
+  const png = Buffer.concat([Buffer.from([137, 80, 78, 71, 13, 10, 26, 10]), chunk('IHDR', ihdr), chunk('IDAT', zlib.deflateSync(raw)), chunk('IEND', Buffer.alloc(0))]);
+  return 'data:image/png;base64,' + png.toString('base64');
+}
+
 function derangement(ids) {
   for (;;) {
     const p = [...ids].sort(() => Math.random() - 0.5);
@@ -130,6 +147,10 @@ function derangement(ids) {
   let reacts = 0;
   tv.on('react', () => reacts++);
   let calloutCount = 0;
+  let photosOnTv = 0;
+  tv.on('opening', () => photosOnTv++);
+  assert.strictEqual((await call(phones[ids[1]], 'photo:opening', { recipientId: order[0], dataUrl: testPhoto(0) })).ok, false, 'no photo before the gift is revealed');
+  let photoNo = 0;
   for (const r of order) {
     assert.ok((await call(host, 'host:next', { recipientId: r })).ok);
     const tvState = last(tv);
@@ -138,10 +159,38 @@ function derangement(ids) {
     calloutCount += (ts.current.callouts || []).length;
     assert.ok(ts.leaderboard.rows.every((row) => !('lockOn' in row)), 'locks private during reveal');
     phones[ids[0]].emit('player:react', { e: '🔥' });
+    // Someone (never the recipient) snaps most gifts being opened.
+    if (photoNo < 9) {
+      const snapper = ids.find((id) => id !== r && !phones[id].data_snapped) || ids.find((id) => id !== r);
+      phones[snapper].data_snapped = true;
+      const pr = await call(phones[snapper], 'photo:opening', { recipientId: r, dataUrl: testPhoto(photoNo++) });
+      assert.ok(pr.ok, 'photo ' + pr.error);
+    }
   }
+  // Per-gift cap: 4 photos max.
+  const capR = order[0];
+  for (let k = 0, sent = 0; sent < 3; k++) {
+    const ph = phones[ids[(k + 3) % ids.length]];
+    if (ids[(k + 3) % ids.length] === capR) continue;
+    await wait(10);
+    const rr = await call(ph, 'photo:opening', { recipientId: capR, dataUrl: testPhoto(20 + k) });
+    if (rr.ok) sent++;
+    else assert.ok(/still sending/.test(rr.error), rr.error);
+    if (k > 30) throw new Error('could not reach photo cap');
+  }
+  const over = await call(host, 'photo:opening', { recipientId: capR, dataUrl: testPhoto(30) });
+  assert.strictEqual(over.ok, false, 'max 4 photos per gift');
+  // Host can take one down.
+  const hsP = last(host);
+  await call(host, 'host:tv', { mode: 'auto' });
+  const withPhotos = await hsP;
+  assert.ok(withPhotos.openings.length >= 10, 'openings listed');
+  assert.ok((await call(host, 'host:opening:remove', { id: withPhotos.openings.find((o) => o.recipient === capR).id })).ok);
+  assert.ok((await call(host, 'photo:opening', { recipientId: capR, dataUrl: testPhoto(31) })).ok, 'host can add after a removal');
   await wait(150);
   assert.ok(reacts > 0, 'reactions reach the TV');
-  console.log('Reveal OK: callouts shown', calloutCount, '· reactions relayed', reacts);
+  console.log('Reveal OK: callouts shown', calloutCount, '· reactions relayed', reacts, '· photos popped on TV', photosOnTv);
+  assert.ok(photosOnTv >= 10, 'photos reach the TV');
   // Correction flow: swap is rejected when giver is already revealed elsewhere.
   const bad = await call(host, 'host:correct', { recipientId: order[0], giverId: Object.entries(draw).find(([, rr]) => rr === order[1])[0] });
   assert.strictEqual(bad.ok, false, 'duplicate giver on correction rejected');
@@ -159,6 +208,17 @@ function derangement(ids) {
   const csv = await fetch(`${URL}/export.csv?pin=${PIN}`);
   assert.strictEqual(csv.status, 200, 'CSV works in finale');
   assert.ok((await csv.text()).includes('clue,'), 'CSV includes clues');
+  assert.ok(state.openings.length >= 10 && state.openings.every((o) => o.url.startsWith('/photos/')), 'photos in finale state');
+  const img = await fetch(URL + state.openings[0].url);
+  assert.strictEqual(img.status, 200, 'photo is served');
+  // Wrong host PINs: the 6th try from the same address is refused even with the right PIN.
+  if (process.argv.includes('--pin-lockout')) {
+    const bad = await connect();
+    for (let k = 0; k < 5; k++) assert.strictEqual((await call(bad, 'hello', { role: 'host', pin: 'nope' + k })).ok, false);
+    const locked = await call(bad, 'hello', { role: 'host', pin: PIN });
+    assert.ok(!locked.ok && /Too many/.test(locked.error), 'PIN lockout after 5 wrong tries');
+    console.log('PIN lockout OK');
+  }
   await wait(200);
   process.exit(0);
 })().catch((e) => { console.error('SIM FAILED:', e.message); process.exit(1); });

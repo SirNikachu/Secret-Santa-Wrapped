@@ -42,3 +42,7 @@ details summary { cursor: pointer; font-weight: 800; padding: 10px 0; }
 .ta { width: 100%; border: 2px solid var(--line); background: rgba(255,255,255,0.06); border-radius: 14px; padding: 12px 14px; color: var(--cream); font: inherit; resize: vertical; }
 .ta:focus { outline: none; border-color: var(--mint); }
 .person .meta span.muted { display: block; font-weight: 600; font-size: .9rem; }
+.photo-wall { display: grid; grid-template-columns: repeat(2, 1fr); gap: 10px; }
+.pw { background: var(--night-2); border-radius: 16px; padding: 8px; display: flex; flex-direction: column; gap: 6px; }
+.pw img { width: 100%; aspect-ratio: 4 / 3; object-fit: cover; border-radius: 10px; }
+.pw-n { font-weight: 800; font-size: 0.8rem; }
