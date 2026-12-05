@@ -69,4 +69,33 @@ assert.strictEqual(k3.conflicts.length, 1);
 s2.overrides.D = 'C';
 assert.strictEqual(L.answerKey(s2).giverOf.D, 'C');
 
+// Lock of the night: +1 bonus when right, -1 when wrong; leaderboard sorts by points.
+state.locks = { A: 'C', B: 'D' }; // A right (C<-E), B wrong (D<-C, B guessed E)
+const b2 = L.scoreboard(state, state.revealed, key.giverOf);
+assert.strictEqual(b2.find((r) => r.id === 'A').points, 5);
+assert.strictEqual(b2.find((r) => r.id === 'B').points, -1);
+assert.strictEqual(b2.find((r) => r.id === 'A').lock, 'win');
+assert.strictEqual(b2.find((r) => r.id === 'B').lock, 'loss');
+
+// Streaks skip your own gift without breaking the run.
+const st = L.streaks(state, ['A', 'B', 'C', 'D', 'E'], key.giverOf);
+assert.strictEqual(st.best.A, 4);
+assert.strictEqual(st.best.B, 0);
+
+// Callouts after the last reveal mention lock results.
+const co = L.callouts(state, key.giverOf);
+assert.ok(Array.isArray(co));
+
+// Personalities + superlatives.
+state.superlatives = [{ id: 's1', text: 'Most likely to regift' }, { id: 's2', text: 'Nobody votes here' }];
+state.supVotes = { A: { s1: 'C' }, B: { s1: 'C' }, C: { s1: 'A' } };
+const w2 = L.wrapped(state);
+assert.strictEqual(w2.personalities.A.key, 'profiler');
+assert.strictEqual(w2.superlatives.length, 1, 'prompts without votes dropped');
+assert.deepStrictEqual(w2.superlatives[0].winners.map((x) => x.id), ['C']);
+assert.strictEqual(w2.locks.wins.length, 1);
+const me = L.personal(state, 'A');
+assert.strictEqual(me.points, 5);
+assert.strictEqual(me.lock.result, 'win');
+
 console.log('logic tests passed ✔');

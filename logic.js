@@ -123,15 +123,21 @@ function scoreboard(state, recipients, giverOf) {
   const rows = comps.map((p) => {
     let correct = 0;
     let eligible = 0;
+    let lock = null;
+    const lockR = state.locks ? state.locks[p] : null;
     for (const r of recipients) {
       const g = giverOf[r];
       if (!g || g === p) continue;
       eligible++;
-      if (state.predictions[p][r] === g) correct++;
+      const hit = state.predictions[p][r] === g;
+      if (hit) correct++;
+      if (r === lockR) lock = hit ? 'win' : 'loss';
     }
-    return { id: p, correct, eligible };
+    // Lock of the night: right = +1 bonus (2 points total), wrong = -1.
+    const points = correct + (lock === 'win' ? 1 : 0) - (lock === 'loss' ? 1 : 0);
+    return { id: p, correct, eligible, points, lock: lockR ? lock || 'pending' : null, lockOn: lockR || null };
   });
-  return rankRows(rows, 'correct');
+  return rankRows(rows, 'points');
 }
 
 /**
@@ -237,6 +243,27 @@ function wrapped(state) {
   const heat = {};
   for (const ps of pairs) heat[ps.recipient] = ps.votes;
 
+  // Locks of the night.
+  const lockRows = board.filter((r) => r.lock === 'win' || r.lock === 'loss');
+  const locks = {
+    total: lockRows.length,
+    wins: lockRows.filter((r) => r.lock === 'win').map((r) => r.id),
+    losses: lockRows.filter((r) => r.lock === 'loss').map((r) => r.id),
+  };
+
+  // Hottest streak across the reveal order.
+  const st = streaks(state, revealed, giverOf);
+  const hottestStreak = pickMax(Object.entries(st.best).map(([id, best]) => ({ id, best })), 'best').filter((r) => r.best >= 2);
+
+  // Detective personalities.
+  const topGuess = {};
+  for (const ps of pairs) {
+    const m = Math.max(0, ...Object.values(ps.votes));
+    topGuess[ps.recipient] = new Set(Object.entries(ps.votes).filter(([, c]) => m > 0 && c === m).map(([g]) => g));
+  }
+  const personalities = {};
+  for (const row of board) personalities[row.id] = personality(state, row, giverOf, topGuess, st.best[row.id] || 0);
+
   return {
     revealedCount: revealed.length,
     total: state.participants.length,
@@ -246,7 +273,11 @@ function wrapped(state) {
     totEligible,
     board,
     nonSubmitters,
-    masterDetective: board.length ? board.filter((r) => r.rank === 1 && r.correct > 0) : [],
+    masterDetective: pickMax(board, 'correct').filter((r) => r.correct > 0),
+    locks,
+    hottestStreak,
+    personalities,
+    superlatives: superlativeResults(state),
     delusionalElf: board.length > 1 ? pickMin(board, 'correct') : [],
     usualSuspect: pickMax(suspRows, 'count'),
     hiveMind,
@@ -277,9 +308,14 @@ function personal(state, p) {
   for (const ps of w.pairs) suspectedBy += ps.votes[p] || 0;
   const mySanta = w.giverOf[p] || null;
   const mySantaPair = w.pairs.find((ps) => ps.recipient === p) || null;
+  for (const g of guesses) g.locked = !!row && row.lockOn === g.recipient;
   return {
     id: p,
     submitted: !!row,
+    points: row ? row.points : 0,
+    lock: row && row.lockOn ? { recipient: row.lockOn, guess: preds[row.lockOn] || null, result: row.lock } : null,
+    personality: w.personalities[p] || null,
+    superlativesWon: w.superlatives.filter((s) => s.winners.some((x) => x.id === p)).map((s) => s.text),
     correct: row ? row.correct : 0,
     eligible: row ? row.eligible : 0,
     rank: row ? row.rank : null,
@@ -293,7 +329,116 @@ function personal(state, p) {
   };
 }
 
+/** Current and best run of consecutive correct eligible guesses, following the reveal order. */
+function streaks(state, order, giverOf) {
+  const current = {};
+  const best = {};
+  for (const p of competitors(state)) {
+    let c = 0;
+    let b = 0;
+    for (const r of order) {
+      const g = giverOf[r];
+      if (!g || g === p) continue; // your own gift neither extends nor breaks a streak
+      if (state.predictions[p][r] === g) b = Math.max(b, ++c);
+      else c = 0;
+    }
+    current[p] = c;
+    best[p] = b;
+  }
+  return { current, best };
+}
+
+/**
+ * TV callouts for the reveal that just happened: hot streaks, broken streaks,
+ * big leaderboard climbs and lock results. giverOf must only hold revealed pairs.
+ */
+function callouts(state, giverOf) {
+  const order = state.revealed || [];
+  if (!order.length) return [];
+  const last = order[order.length - 1];
+  const g = giverOf[last];
+  const prev = streaks(state, order.slice(0, -1), giverOf);
+  const now = streaks(state, order, giverOf);
+  const out = [];
+  for (const p of competitors(state)) {
+    if (p === g) continue;
+    const hit = state.predictions[p][last] === g;
+    if (state.locks && state.locks[p] === last) out.push({ type: hit ? 'lockwin' : 'lockloss', id: p });
+    if (hit && now.current[p] >= 3) out.push({ type: 'streak', id: p, n: now.current[p] });
+    if (!hit && prev.current[p] >= 3) out.push({ type: 'snap', id: p, n: prev.current[p] });
+  }
+  if (order.length > 2) {
+    const before = Object.fromEntries(scoreboard(state, order.slice(0, -1), giverOf).map((r) => [r.id, r.rank]));
+    for (const r of scoreboard(state, order, giverOf)) {
+      const climb = before[r.id] - r.rank;
+      if (climb >= 3) out.push({ type: 'climb', id: r.id, rank: r.rank, climb });
+    }
+  }
+  const prio = { lockwin: 0, lockloss: 1, streak: 2, snap: 3, climb: 4 };
+  return out.sort((a, b) => prio[a.type] - prio[b.type] || (b.n || 0) - (a.n || 0));
+}
+
+const PERSONAS = {
+  profiler: { emoji: '🔎', name: 'The Profiler', line: 'You read this group like an open book.' },
+  sharpshooter: { emoji: '🎯', name: 'The Sharpshooter', line: 'Called your shot, and hit it.' },
+  hothand: { emoji: '🔥', name: 'The Hot Hand', line: 'Once you got going, you could not miss.' },
+  drone: { emoji: '🐝', name: 'The Hive Mind', line: 'You thought exactly what everyone else thought.' },
+  conspiracy: { emoji: '🧶', name: 'The Conspiracy Theorist', line: 'You saw connections nobody else did.' },
+  gambler: { emoji: '🎲', name: 'The Gambler', line: 'Bet big. Lost bigger.' },
+  trusting: { emoji: '😇', name: 'The Trusting Soul', line: 'You see the best in people. It shows.' },
+  wildcard: { emoji: '🃏', name: 'The Wildcard', line: 'Unpredictable. Just like your guesses.' },
+};
+
+/** Pick a "detective personality" from a player's stats (first rule that matches wins). */
+function personality(state, row, giverOf, topGuess, bestStreak) {
+  const acc = row.eligible ? row.correct / row.eligible : 0;
+  let n = 0;
+  let withCrowd = 0;
+  for (const r of Object.keys(giverOf)) {
+    if (giverOf[r] === row.id) continue;
+    const g = state.predictions[row.id][r];
+    if (!g) continue;
+    n++;
+    if (topGuess[r] && topGuess[r].has(g)) withCrowd++;
+  }
+  const crowd = n ? withCrowd / n : 0;
+  let key = 'wildcard';
+  if (acc >= 0.6 && row.eligible >= 3) key = 'profiler';
+  else if (row.lock === 'win') key = 'sharpshooter';
+  else if (bestStreak >= 3) key = 'hothand';
+  else if (crowd >= 0.55 && n >= 3) key = 'drone';
+  else if (crowd <= 0.15 && n >= 3) key = 'conspiracy';
+  else if (row.lock === 'loss') key = 'gambler';
+  else if (row.correct === 0) key = 'trusting';
+  return { key, ...PERSONAS[key], accuracy: acc, crowd };
+}
+
+/** Lobby superlative votes -> winners (ties shared). Prompts nobody voted on are dropped. */
+function superlativeResults(state) {
+  const all = ids(state);
+  return (state.superlatives || [])
+    .map((sp) => {
+      const votes = {};
+      let total = 0;
+      for (const v of Object.values(state.supVotes || {})) {
+        const t = v && v[sp.id];
+        if (t && all.includes(t)) {
+          votes[t] = (votes[t] || 0) + 1;
+          total++;
+        }
+      }
+      const rows = Object.entries(votes).map(([id, count]) => ({ id, count }));
+      return { id: sp.id, text: sp.text, total, winners: pickMax(rows, 'count') };
+    })
+    .filter((s) => s.total > 0);
+}
+
 module.exports = {
+  streaks,
+  callouts,
+  personality,
+  superlativeResults,
+  PERSONAS,
   answerKey,
   outgoingOf,
   validateReport,

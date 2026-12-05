@@ -148,3 +148,46 @@ body.tv:not(.idle) #tv-ctrl { opacity: 0.85; }
 /* locked */
 .locked-scene { background: var(--gold); color: var(--ink); align-items: center; justify-content: center; text-align: center; }
 .reveal-q .shape, .reveal-a .shape { opacity: 0.4 !important; }
+
+/* ---------- clues, reactions, callouts, new slides ---------- */
+.ticker { min-height: 8vh; display: flex; align-items: center; justify-content: center; font-size: 1.9vw; font-weight: 700; margin-top: 1vh; }
+.ticker .muted { font-size: 1.5vw; }
+.clue-line { display: flex; align-items: center; gap: 1vw; background: rgba(255,204,51,.14); border: 0.25vw solid var(--gold); border-radius: 99px; padding: 0.8vh 2vw 0.8vh 0.8vh; max-width: 86vw; }
+.clue-line .av { --s: min(3.6vw, 6vh) !important; }
+.clue-line b { color: var(--gold); }
+.q-clue { font-size: min(2vw, 3.4vh); font-weight: 800; background: rgba(0,0,0,.2); padding: 0.8vh 1.4vw; border-radius: 1vw; max-width: 40vw; }
+.lock-chip { display: inline-block; align-self: flex-start; background: var(--mint); color: var(--ink); font-weight: 900; font-size: 1.6vw; padding: 0.6vh 1.2vw; border-radius: 99px; margin-bottom: 1vh; }
+.callouts { display: flex; flex-direction: column; gap: 0.8vh; margin: 1.2vh 0; }
+.callout { display: flex; align-items: center; gap: 0.8vw; background: var(--ink); color: var(--cream); font-weight: 800; font-size: min(1.7vw, 2.8vh); padding: 0.6vh 1.4vw 0.6vh 0.6vh; border-radius: 99px; align-self: flex-start; }
+.callout .av { --s: min(2.8vw, 4.6vh) !important; box-shadow: none; }
+.callout.lockwin { background: var(--mint); color: var(--ink); }
+.callout.lockloss { background: var(--red); color: #fff; }
+.callout.more { padding: 0.6vh 1.4vw; }
+.float-react { position: fixed; bottom: 6vh; z-index: 90; display: flex; flex-direction: column; align-items: center; gap: 0.3vh; pointer-events: none; animation: floatup 3.4s cubic-bezier(.2,.7,.4,1) forwards; }
+.float-react .fr-e { font-size: 5vw; line-height: 1; filter: drop-shadow(0 0.4vw 0.6vw rgba(0,0,0,.35)); }
+.float-react .av { --s: 2.4vw !important; }
+@keyframes floatup { 0% { transform: translate(0, 0) scale(0.4); opacity: 0; } 12% { transform: translate(0, -6vh) scale(1.15); opacity: 1; } 100% { transform: translate(var(--dx), -70vh) scale(0.9); opacity: 0; } }
+.reduce-motion .float-react { animation: fadeonly 2.5s forwards !important; }
+@keyframes fadeonly { 0%, 70% { opacity: 1; } 100% { opacity: 0; } }
+.lb-sub { width: 6vw; text-align: right; font-size: 1.3vw; opacity: 0.7; }
+.lk { font-size: 0.65em; padding: 0.1em 0.45em; border-radius: 99px; vertical-align: middle; }
+.lk.win { background: var(--mint); color: var(--ink); }
+.lk.loss { background: var(--red); color: #fff; }
+.lock-groups { display: flex; gap: 5vw; justify-content: center; }
+.lg-t { font-weight: 900; font-size: 1.8vw; margin-bottom: 1vh; }
+.lg .faces { gap: 1.4vw; }
+.lg .face-name { font-size: 1.4vw; }
+.sups { display: flex; flex-direction: column; gap: 2.2vh; width: 78vw; }
+.sup-row { display: flex; align-items: center; gap: 2vw; background: rgba(0,0,0,.12); border-radius: 2vw; padding: 1.2vh 2vw; text-align: left; }
+.sup-q { flex: 1; font-family: var(--display); font-size: min(2.8vw, 4.6vh); letter-spacing: -0.02em; }
+.sup-w { display: flex; gap: 1.2vw; }
+.sup-w .av { --s: min(5.4vw, 9vh) !important; }
+.sup-w .face-name { font-size: 1.3vw; }
+.sup-n { font-family: var(--display); font-size: 3vw; width: 7vw; text-align: right; }
+.sup-n small { font-size: 0.5em; opacity: 0.7; }
+.personas { display: grid; grid-template-columns: repeat(6, 1fr); gap: 4vh 1.6vw; width: 90vw; }
+.persona { display: flex; flex-direction: column; align-items: center; gap: 0.4vh; position: relative; }
+.persona .av { --s: min(8.5vw, 15vh) !important; box-shadow: 0 0 0 0.35vw currentColor; }
+.persona .p-e { font-size: min(3.6vw, 6vh); margin-top: -3.4vh; line-height: 1; position: relative; z-index: 1; filter: drop-shadow(0 0.2vw 0.3vw rgba(0,0,0,.3)); }
+.persona .p-n { font-weight: 900; font-size: min(2vw, 3.4vh); }
+.persona .p-t { font-weight: 800; font-size: min(1.5vw, 2.6vh); opacity: 0.85; text-align: center; line-height: 1.1; }

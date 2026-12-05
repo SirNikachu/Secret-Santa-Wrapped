@@ -61,6 +61,7 @@ function lobby(s) {
         <div class="qr pop" style="--d:.4s">${s.qr ? `<img src="${s.qr}" alt="Join QR code">` : ''}<div id="join-url">${esc(s.joinUrl.replace(/^https?:\/\//, ''))}</div></div>
       </div>
       <div class="lobby-grid layer" id="lgrid"></div>
+      <div class="ticker layer" id="ticker"></div>
       <div class="lobby-foot layer" id="lfoot"></div>
     </div>`;
   }
@@ -69,7 +70,26 @@ function lobby(s) {
   const q = stage.querySelector('.qr');
   if (s.qr && !q.querySelector('img')) q.insertAdjacentHTML('afterbegin', `<img src="${s.qr}" alt="Join QR code">`);
   const c = s.counts;
+  if (!document.getElementById('ticker').dataset.on) { document.getElementById('ticker').dataset.on = '1'; tickClue(); }
   document.getElementById('lfoot').innerHTML = `<span><b>${c.joined}</b> / ${c.total} joined</span><span><b>${c.submitted}</b> predictions in</span>`;
+}
+
+// Rotating anonymous clues in the lobby.
+let clueIdx = 0;
+let clueTimer = null;
+function tickClue() {
+  clearTimeout(clueTimer);
+  const el = document.getElementById('ticker');
+  if (!el) return;
+  const hints = (SS.state && SS.state.hints) || [];
+  if (!hints.length) {
+    el.innerHTML = '<span class="muted">🕵️ Post an anonymous clue about yourself from your phone. It shows up here!</span>';
+  } else {
+    const h = hints[clueIdx % hints.length];
+    clueIdx++;
+    el.innerHTML = `<div class="clue-line rise">${avatar(h.recipient, 56)}<span><b>${esc(SS.name(h.recipient))}'s Santa says:</b> “${esc(h.text)}”</span></div>`;
+  }
+  clueTimer = setTimeout(tickClue, 6000);
 }
 
 // ---------- locked ----------
@@ -104,7 +124,7 @@ function giftHtml(cls) {
 function strip(s) {
   const rows = (s.leaderboard && s.leaderboard.rows) || [];
   if (!rows.length) return '';
-  return rows.slice(0, 6).map((r) => `<div class="s">#${r.rank} ${avatar(r.id, 40)} ${esc(SS.name(r.id))} · ${r.correct}</div>`).join('');
+  return rows.slice(0, 6).map((r) => `<div class="s">#${r.rank} ${avatar(r.id, 40)} ${esc(SS.name(r.id))} · ${r.points}</div>`).join('');
 }
 function updateStrip(s) {
   const el = document.getElementById('strip');
@@ -120,10 +140,12 @@ function questionScene(s) {
         <div class="kicker rise">Gift ${n} of ${s.participants.length}</div>
         ${`<div class="pop" style="--d:.2s">${avatar(c.recipient, 300)}</div>`}
         <div class="display rise" style="--d:.4s">Who is ${esc(SS.name(c.recipient))}'s<br>Secret Santa?</div>
+        ${(s.hints || []).filter((h) => h.recipient === c.recipient).map((h) => `<div class="q-clue rise" style="--d:.7s">💬 Their Santa's clue: “${esc(h.text)}”</div>`).join('')}
         ${giftHtml('shake')}
       </div>
       <div class="votes">
         <h3 class="rise" style="--d:.3s">The group's guesses</h3>
+        ${c.lockCount ? `<div class="lock-chip pop" style="--d:1.6s">🔒 ${c.lockCount} ${c.lockCount === 1 ? 'person' : 'people'} bet their lock on this one</div>` : ''}
         ${voteBars(s)}
         <div class="fine rise" style="--d:1.4s">${c.eligibleVoters} eligible guesses · the real Santa's own vote doesn't count</div>
       </div>
@@ -150,6 +172,7 @@ function answerScene(s) {
       <div class="votes">
         <div class="display rise" style="--d:1.4s;font-size:4.2vw">${verdict}</div>
         ${right.length ? `<div class="right-voters rise" style="--d:1.7s">${right.map((id) => avatar(id, 60)).join('')}</div>` : ''}
+        ${calloutsHtml(c.callouts || [])}
         <div style="height:2vh"></div>
         ${voteBars(s, c.giver)}
       </div>
@@ -157,6 +180,33 @@ function answerScene(s) {
     <div class="strip" id="strip">${strip(s)}</div>
   </div>`;
 }
+
+function calloutsHtml(list) {
+  if (!list.length) return '';
+  const txt = (c) => {
+    const n = esc(SS.name(c.id));
+    if (c.type === 'lockwin') return `🔒 ${n}'s lock hits! <b>+2</b>`;
+    if (c.type === 'lockloss') return `💥 ${n}'s lock is busted. <b>−1</b>`;
+    if (c.type === 'streak') return `🔥 ${n} is on fire: <b>${c.n} in a row</b>`;
+    if (c.type === 'snap') return `🧊 ${n}'s ${c.n}-streak is over`;
+    if (c.type === 'climb') return `📈 ${n} climbs ${c.climb} spots to <b>#${c.rank}</b>`;
+    return '';
+  };
+  const shown = list.slice(0, 4);
+  const more = list.length - shown.length;
+  return `<div class="callouts">${shown.map((c, i) => `<div class="callout ${c.type} pop" style="--d:${2 + i * 0.35}s">${avatar(c.id, 44)}<span>${txt(c)}</span></div>`).join('')}${more > 0 ? `<div class="callout more pop" style="--d:${2 + shown.length * 0.35}s">+${more} more</div>` : ''}</div>`;
+}
+
+// ---------- live reactions from phones ----------
+SS.socket.on('react', ({ e, id }) => {
+  const el = document.createElement('div');
+  el.className = 'float-react';
+  el.style.left = `${4 + Math.random() * 88}%`;
+  el.style.setProperty('--dx', `${(Math.random() - 0.5) * 12}vw`);
+  el.innerHTML = `<span class="fr-e">${esc(e)}</span>${avatar(id, 34)}`;
+  document.body.appendChild(el);
+  setTimeout(() => el.remove(), 3600);
+});
 
 function leaderboard(s) {
   const lb = s.leaderboard || { rows: [], nonSubmitters: [], revealedCount: 0 };

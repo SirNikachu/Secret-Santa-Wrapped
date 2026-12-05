@@ -19,6 +19,8 @@ const PHOTO_DIR = path.join(DATA_DIR, 'photos');
 const STATE_FILE = path.join(DATA_DIR, 'game.json');
 fs.mkdirSync(PHOTO_DIR, { recursive: true });
 
+const DEFAULT_SUPERLATIVES = ['Most likely to regift', 'Worst at keeping a secret', 'Most likely to show up late to the gift exchange'];
+const REACTIONS = ['😱', '🎯', '🤡', '🔥', '😂', '👀', '🎉', '💀'];
 const DEFAULT_NAMES = ['Ben', 'Dana', 'Daniel', 'Eric', 'George', 'Jayden', 'Jenny', 'Jim', 'Nathan', 'Nik', 'Sai', 'Yusuf'];
 
 const newId = () => crypto.randomBytes(5).toString('hex');
@@ -43,6 +45,10 @@ function freshGame(participants) {
     finaleSlide: 0,
     settings: { showElf: true },
     audit: [],
+    hints: {}, // giverId -> { id, text }   anonymous clue, shown as "<recipient>'s Santa says…"
+    locks: {}, // playerId -> recipientId   "lock of the night" (+1 bonus if right, -1 if wrong)
+    superlatives: DEFAULT_SUPERLATIVES.map((text) => ({ id: newId(), text })),
+    supVotes: {}, // playerId -> { promptId: personId }
   };
 }
 
@@ -53,6 +59,11 @@ try {
   state = freshGame();
 }
 if (process.env.HOST_PIN) state.hostPin = process.env.HOST_PIN;
+// Older saved games: add fields introduced later.
+state.hints ||= {};
+state.locks ||= {};
+state.supVotes ||= {};
+state.superlatives ||= DEFAULT_SUPERLATIVES.map((text) => ({ id: newId(), text }));
 
 let saveTimer = null;
 function save() {
@@ -118,6 +129,9 @@ function publicView() {
     },
     tvMode: state.tvMode,
     finaleSlide: state.finaleSlide,
+    hints: publicHints(),
+    superlatives: state.superlatives.map((sp) => ({ id: sp.id, text: sp.text })),
+    reactions: REACTIONS,
     settings: state.settings,
     revealed: [],
     current: null,
@@ -128,7 +142,8 @@ function publicView() {
     view.revealed = state.revealed.map((r) => ({ recipient: r, giver: key.giverOf[r] }));
     const revealedKey = Object.fromEntries(state.revealed.map((r) => [r, key.giverOf[r]]));
     view.leaderboard = {
-      rows: L.scoreboard(state, state.revealed, revealedKey),
+      // lockOn (which pair someone locked) stays private until the finale.
+      rows: L.scoreboard(state, state.revealed, revealedKey).map(({ lockOn, ...r }) => r),
       nonSubmitters: state.participants.map((p) => p.id).filter((id) => !L.competitors(state).includes(id)),
       revealedCount: state.revealed.length,
     };
@@ -137,9 +152,12 @@ function publicView() {
     const r = state.current.recipientId;
     const isRevealed = state.current.stage === 'revealed';
     const ps = L.pairStats(state, r, key.giverOf);
+    const revealedKey = Object.fromEntries(state.revealed.map((x) => [x, key.giverOf[x]]));
     view.current = {
       recipient: r,
       stage: state.current.stage,
+      lockCount: L.competitors(state).filter((p) => p !== ps.giver && state.locks[p] === r).length,
+      callouts: isRevealed && state.revealed[state.revealed.length - 1] === r ? L.callouts(state, revealedKey) : [],
       votes: ps.votes,
       eligibleVoters: ps.eligibleVoters,
       giver: isRevealed ? ps.giver : null,
@@ -149,6 +167,14 @@ function publicView() {
   }
   if (state.phase === 'finale') view.wrapped = L.wrapped(state);
   return view;
+}
+
+function publicHints() {
+  const order = state.participants.map((p) => p.id);
+  return Object.entries(state.hints)
+    .filter(([g, h]) => h && h.text && state.reports[g])
+    .map(([g, h]) => ({ id: h.id, recipient: state.reports[g], text: h.text }))
+    .sort((a, b) => order.indexOf(a.recipient) - order.indexOf(b.recipient));
 }
 
 function hostView() {
@@ -174,6 +200,9 @@ function playerView(playerId) {
     report: state.reports[me.id] || null,
     predictions: state.predictions[me.id] || {},
     submitted: state.submitted[me.id] || null,
+    hint: state.hints[me.id] ? state.hints[me.id].text : '',
+    lock: state.locks[me.id] || null,
+    supVotes: state.supVotes[me.id] || {},
     personal: state.phase === 'finale' || state.phase === 'reveal' ? L.personal(state, me.id) : null,
   };
   return view;
@@ -222,6 +251,7 @@ io.on('connection', (socket) => {
       return emitTo(socket);
     } else {
       socket.data.role = 'tv';
+      socket.join('tv');
     }
     reply(cb);
     emitTo(socket);
@@ -253,6 +283,7 @@ io.on('connection', (socket) => {
     for (const r of Object.keys(preds)) if (preds[r] === me.id) delete preds[r];
     preds[recipientId] = me.id;
     state.reports[me.id] = recipientId;
+    if (state.locks[me.id] === recipientId) delete state.locks[me.id];
     if (L.validatePredictions(state, me.id, preds, true)) delete state.submitted[me.id];
     reply(cb);
     commit(null);
@@ -287,6 +318,59 @@ io.on('connection', (socket) => {
     state.submitted[me.id] = new Date().toISOString();
     reply(cb);
     commit('submit', `${me.name} submitted predictions`);
+  });
+
+  socket.on('player:hint', ({ text } = {}, cb) => {
+    const me = player();
+    if (!me) return reply(cb, 'Pick your name first.');
+    if (state.phase !== 'lobby') return reply(cb, 'Clues are locked.');
+    if (!state.reports[me.id]) return reply(cb, 'Tell us who you drew first.');
+    const clean = String(text || '').replace(/\s+/g, ' ').trim().slice(0, 100);
+    if (!clean) delete state.hints[me.id];
+    else state.hints[me.id] = { id: (state.hints[me.id] && state.hints[me.id].id) || newId(), text: clean };
+    reply(cb);
+    commit(null);
+  });
+
+  socket.on('player:lock', ({ recipientId } = {}, cb) => {
+    const me = player();
+    if (!me) return reply(cb, 'Pick your name first.');
+    if (state.phase !== 'lobby') return reply(cb, 'Predictions are locked.');
+    if (!recipientId) delete state.locks[me.id];
+    else {
+      if (!state.participants.some((p) => p.id === recipientId)) return reply(cb, 'Unknown person.');
+      if (state.reports[me.id] === recipientId) return reply(cb, "That's your own gift. Lock one of your real guesses!");
+      state.locks[me.id] = recipientId;
+    }
+    reply(cb);
+    commit(null);
+  });
+
+  socket.on('player:supVote', ({ promptId, personId } = {}, cb) => {
+    const me = player();
+    if (!me) return reply(cb, 'Pick your name first.');
+    if (state.phase !== 'lobby') return reply(cb, 'Voting is closed.');
+    if (!state.superlatives.some((sp) => sp.id === promptId)) return reply(cb, 'Unknown question.');
+    const votes = (state.supVotes[me.id] ||= {});
+    if (!personId) delete votes[promptId];
+    else {
+      if (!state.participants.some((p) => p.id === personId)) return reply(cb, 'Unknown person.');
+      if (personId === me.id) return reply(cb, 'No voting for yourself!');
+      votes[promptId] = personId;
+    }
+    reply(cb);
+    commit(null);
+  });
+
+  // Live reactions: relayed straight to the TV, never stored. Rate-limited per phone.
+  socket.on('player:react', ({ e } = {}) => {
+    const me = player();
+    if (!me || !REACTIONS.includes(e) || !['reveal', 'finale'].includes(state.phase)) return;
+    const now = Date.now();
+    socket.data.reacts = (socket.data.reacts || []).filter((t) => now - t < 3000);
+    if (socket.data.reacts.length >= 6) return;
+    socket.data.reacts.push(now);
+    io.to('tv').emit('react', { e, id: me.id });
   });
 
   // ----- host actions -----
@@ -335,7 +419,12 @@ io.on('connection', (socket) => {
     delete state.reports[id];
     delete state.predictions[id];
     delete state.submitted[id];
+    delete state.hints[id];
+    delete state.locks[id];
+    delete state.supVotes[id];
     for (const [g, r] of Object.entries(state.reports)) if (r === id) delete state.reports[g];
+    for (const [pl, r] of Object.entries(state.locks)) if (r === id) delete state.locks[pl];
+    for (const v of Object.values(state.supVotes)) for (const [k, t] of Object.entries(v)) if (t === id) delete v[k];
     for (const preds of Object.values(state.predictions)) {
       for (const [r, g] of Object.entries(preds)) if (r === id || g === id) delete preds[r];
     }
@@ -370,6 +459,24 @@ io.on('connection', (socket) => {
     fs.writeFileSync(path.join(PHOTO_DIR, file), buf);
     p.photo = `/photos/${file}`;
     commit('photo', `Updated ${p.name}'s photo`);
+  });
+
+  hostOnly('host:hint:remove', ({ id }) => {
+    const entry = Object.entries(state.hints).find(([, h]) => h && h.id === id);
+    if (!entry) return 'Clue not found.';
+    delete state.hints[entry[0]];
+    commit('hint-remove', 'Host removed a clue');
+  });
+
+  hostOnly('host:superlatives', ({ lines }) => {
+    if (state.phase !== 'lobby') return 'Superlatives can only change before predictions lock.';
+    const texts = String(lines || '').split('\n').map((t) => t.trim().slice(0, 80)).filter(Boolean).slice(0, 6);
+    const old = state.superlatives;
+    // Keep ids (and votes) for prompts whose text didn't change.
+    state.superlatives = texts.map((text) => old.find((sp) => sp.text === text) || { id: newId(), text });
+    const live = new Set(state.superlatives.map((sp) => sp.id));
+    for (const v of Object.values(state.supVotes)) for (const k of Object.keys(v)) if (!live.has(k)) delete v[k];
+    commit('superlatives', `Superlatives: ${texts.join(' | ') || '(none)'}`);
   });
 
   hostOnly('host:lock', () => {
@@ -485,12 +592,14 @@ io.on('connection', (socket) => {
     const people = state.participants.map((p) => ({ ...p, token: null }));
     const pin = state.hostPin;
     const name = state.eventName;
+    const prompts = state.superlatives;
     const backup = path.join(DATA_DIR, `game-backup-${Date.now()}.json`);
     fs.writeFileSync(backup, JSON.stringify(state, null, 2));
     const v = state.version;
     state = freshGame(people);
     state.hostPin = pin;
     state.eventName = name;
+    state.superlatives = prompts;
     state.version = v + 1;
     audit('reset', `Game reset (backup: ${path.basename(backup)})`);
     commit(null);
@@ -508,10 +617,10 @@ const csvCell = (v) => {
 
 app.get('/export.csv', (req, res) => {
   if (String(req.query.pin) !== String(state.hostPin)) return res.status(403).send('Host PIN required.');
-  if (state.phase === 'lobby') return res.status(400).send('Lock predictions before exporting (keeps guesses private).');
+  if (state.phase !== 'finale') return res.status(400).send('Export unlocks in the Wrapped finale, so it can never spoil an unrevealed pairing.');
   const key = L.answerKey(state);
   const lines = [];
-  lines.push('section,predictor,recipient,suspected_giver,actual_giver,revealed,correct,eligible');
+  lines.push('section,predictor,recipient,suspected_giver,actual_giver,revealed,correct,eligible,lock');
   for (const pid of Object.keys(state.predictions)) {
     for (const p of state.participants) {
       const r = p.id;
@@ -519,7 +628,7 @@ app.get('/export.csv', (req, res) => {
       const actual = key.giverOf[r];
       const rev = state.revealed.includes(r);
       lines.push(
-        ['prediction', nameOf(pid), nameOf(r), g ? nameOf(g) : '', rev && actual ? nameOf(actual) : '', rev, rev && actual ? g === actual : '', rev && actual ? actual !== pid : '']
+        ['prediction', nameOf(pid), nameOf(r), g ? nameOf(g) : '', rev && actual ? nameOf(actual) : '', rev, rev && actual ? g === actual : '', rev && actual ? actual !== pid : '', state.locks[pid] === r]
           .map(csvCell)
           .join(',')
       );
@@ -530,9 +639,15 @@ app.get('/export.csv', (req, res) => {
   }
   const revealedKey = Object.fromEntries(state.revealed.map((r) => [r, key.giverOf[r]]));
   for (const row of L.scoreboard(state, state.revealed, revealedKey)) {
-    lines.push(['score', nameOf(row.id), '', '', '', '', row.correct, row.eligible].map(csvCell).join(','));
+    lines.push(['score', nameOf(row.id), `${row.points} points`, '', '', '', row.correct, row.eligible, row.lock || ''].map(csvCell).join(','));
   }
-  for (const a of state.audit) lines.push(['audit', a.t, a.action, a.detail, '', '', '', ''].map(csvCell).join(','));
+  for (const [g, h] of Object.entries(state.hints)) {
+    if (h && h.text) lines.push(['clue', nameOf(g), nameOf(state.reports[g]), h.text, '', '', '', '', ''].map(csvCell).join(','));
+  }
+  for (const sp of L.superlativeResults(state)) {
+    lines.push(['superlative', '', sp.text, sp.winners.map((w) => nameOf(w.id)).join(' & '), `${sp.winners[0].count} of ${sp.total} votes`, '', '', '', ''].map(csvCell).join(','));
+  }
+  for (const a of state.audit) lines.push(['audit', a.t, a.action, a.detail, '', '', '', '', ''].map(csvCell).join(','));
   res.setHeader('Content-Type', 'text/csv');
   res.setHeader('Content-Disposition', 'attachment; filename="secret-santa-results.csv"');
   res.send(lines.join('\n'));

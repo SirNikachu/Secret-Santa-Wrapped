@@ -76,6 +76,18 @@ function derangement(ids) {
       const res = await call(s, 'player:predict', { recipientId: r, giverId: g });
       assert.ok(res.ok, `predict ${res.error}`);
     }
+    // Most bots leave a clue, pick a lock, and vote on superlatives.
+    const CLUES = ['I have a dog', 'I was late today', 'I love spicy food', 'I play guitar', 'I hate the cold', 'I have been to Paris', 'I own too many hoodies', 'I am left-handed', 'I never finish my coffee', 'I can juggle', 'I collect mugs'];
+    if (Math.random() < 0.8) assert.ok((await call(s, 'player:hint', { text: CLUES[i % CLUES.length] })).ok);
+    if (Math.random() < 0.85) {
+      const lr = recips[Math.floor(Math.random() * recips.length)];
+      assert.ok((await call(s, 'player:lock', { recipientId: lr })).ok);
+    }
+    assert.strictEqual((await call(s, 'player:lock', { recipientId: draw[pid] })).ok, false, 'cannot lock own gift');
+    for (const sp of state.superlatives) {
+      const others = allIds.filter((x) => x !== pid);
+      assert.ok((await call(s, 'player:supVote', { promptId: sp.id, personId: others[Math.floor(Math.random() * others.length)] })).ok);
+    }
     // Last player doesn't submit (spectator test).
     if (pid !== ids[ids.length - 1]) {
       const sub = await call(s, 'player:submit');
@@ -91,6 +103,9 @@ function derangement(ids) {
   const v = await peek;
   const raw = JSON.stringify(v);
   assert.ok(!raw.includes('"reports"') && !raw.includes('"token"'), 'no reports/tokens leak');
+  const others = JSON.stringify({ ...v, me: null });
+  assert.ok(!others.includes('"locks"') && !others.includes('"supVotes"') && !others.includes('"lockOn"') && !others.includes('"predictions"'), 'no other players locks/votes/guesses leak');
+  assert.ok(v.hints.length > 0 && v.hints.every((h) => Object.keys(h).sort().join() === 'id,recipient,text'), 'clues carry no giver');
   assert.strictEqual(v.leaderboard, null);
   assert.strictEqual(v.me.id, ids[2]);
   const hv = last(host);
@@ -102,16 +117,31 @@ function derangement(ids) {
   for (const hu of humans) console.log(`>>> ${hu.name} drew ${people.find((p) => p.id === draw[hu.id]).name}`);
   if (STOP === 'lobby') return process.exit(0);
 
+  const csvEarly = await fetch(`${URL}/export.csv?pin=${PIN}`);
+  assert.strictEqual(csvEarly.status, 400, 'CSV blocked before finale');
   assert.ok((await call(host, 'host:lock')).ok);
   assert.strictEqual((await call(phones[p0], 'player:predict', { recipientId: ids[3], giverId: ids[4] })).ok, false, 'edits blocked after lock');
   if (STOP === 'locked') return process.exit(0);
 
   assert.ok((await call(host, 'host:startReveal')).ok);
   const order = [...allIds].sort(() => Math.random() - 0.5);
+  const tv = await connect();
+  await call(tv, 'hello', { role: 'tv' });
+  let reacts = 0;
+  tv.on('react', () => reacts++);
+  let calloutCount = 0;
   for (const r of order) {
     assert.ok((await call(host, 'host:next', { recipientId: r })).ok);
+    const tvState = last(tv);
     assert.ok((await call(host, 'host:reveal')).ok);
+    const ts = await tvState;
+    calloutCount += (ts.current.callouts || []).length;
+    assert.ok(ts.leaderboard.rows.every((row) => !('lockOn' in row)), 'locks private during reveal');
+    phones[ids[0]].emit('player:react', { e: '🔥' });
   }
+  await wait(150);
+  assert.ok(reacts > 0, 'reactions reach the TV');
+  console.log('Reveal OK: callouts shown', calloutCount, '· reactions relayed', reacts);
   // Correction flow: swap is rejected when giver is already revealed elsewhere.
   const bad = await call(host, 'host:correct', { recipientId: order[0], giverId: Object.entries(draw).find(([, rr]) => rr === order[1])[0] });
   assert.strictEqual(bad.ok, false, 'duplicate giver on correction rejected');
@@ -122,9 +152,13 @@ function derangement(ids) {
   state = await fin;
   const w = state.wrapped;
   console.log('Finale: accuracy', Math.round(w.accuracy * 100) + '%', 'loops', w.loops.length, 'max', w.maxScore);
-  console.log('Board:', w.board.map((r) => `#${r.rank} ${people.find((p) => p.id === r.id).name} ${r.correct}/${r.eligible}`).join(' | '));
+  console.log('Board:', w.board.map((r) => `#${r.rank} ${people.find((p) => p.id === r.id).name} ${r.points}pts ${r.correct}/${r.eligible}${r.lock === 'win' ? '🔒✓' : r.lock === 'loss' ? '🔒✗' : ''}`).join(' | '));
   assert.ok(w.board.every((r) => r.eligible === allIds.length - 1), 'eligible = N-1 for every player');
-  assert.strictEqual(w.nonSubmitters.length, 1);
+  if (!humans.length) assert.strictEqual(w.nonSubmitters.length, 1);
+  console.log('Locks:', w.locks.wins.length, 'hit of', w.locks.total, '· superlatives', w.superlatives.length, '· personalities', Object.values(w.personalities).map((p) => p.key).join(','));
+  const csv = await fetch(`${URL}/export.csv?pin=${PIN}`);
+  assert.strictEqual(csv.status, 200, 'CSV works in finale');
+  assert.ok((await csv.text()).includes('clue,'), 'CSV includes clues');
   await wait(200);
   process.exit(0);
 })().catch((e) => { console.error('SIM FAILED:', e.message); process.exit(1); });

@@ -108,15 +108,17 @@ function network(w) {
 }
 
 function leaderboardHtml(rows, nonSubmitters, eligibleLabel) {
-  const max = Math.max(1, ...rows.map((r) => r.eligible));
+  const max = Math.max(1, ...rows.map((r) => r.eligible + 1));
+  const lockIcon = (r) => (r.lock === 'win' ? ' <span class="lk win">🔒✓</span>' : r.lock === 'loss' ? ' <span class="lk loss">🔒✗</span>' : '');
   const list = rows
     .map(
       (r, i) => `<div class="lb-row rise" data-id="${r.id}" style="--d:${0.15 + i * 0.07}s">
         <div class="lb-rank display">${r.rank}</div>
         ${avatar(r.id, 56)}
-        <div class="lb-name">${esc(SS.name(r.id))}${rows.filter((x) => x.rank === r.rank).length > 1 ? ' <span class="tie">tie</span>' : ''}</div>
-        <div class="lb-bar"><span style="width:${(r.correct / max) * 100}%"></span></div>
-        <div class="lb-score display">${r.correct}<small>/${r.eligible}</small></div>
+        <div class="lb-name">${esc(SS.name(r.id))}${rows.filter((x) => x.rank === r.rank).length > 1 ? ' <span class="tie">tie</span>' : ''}${lockIcon(r)}</div>
+        <div class="lb-bar"><span style="width:${(Math.max(0, r.points) / max) * 100}%"></span></div>
+        <div class="lb-sub">${r.correct}/${r.eligible} ✓</div>
+        <div class="lb-score display">${r.points}<small> pts</small></div>
       </div>`
     )
     .join('');
@@ -152,6 +154,17 @@ function buildSlides(view) {
     ${line(quip, 0.8, 'line-big')}
     ${line(`${w.totCorrect} correct of ${w.totEligible} eligible guesses · nobody's own gift counted`, 1.2, 'fine')}`);
 
+  if (w.locks && w.locks.total) {
+    add('locks', 'Locks of the night', `
+      ${kicker('🔒 Locks of the night', 0.1)}
+      ${big(`${w.locks.wins.length}<small> of ${w.locks.total}</small>`, 0.3, 'mid')}
+      ${line(w.locks.wins.length === 0 ? 'locks hit. Not a single one. Humbling.' : w.locks.wins.length === w.locks.total ? 'locks hit. Every. Single. One.' : 'locks hit. Confidence is a funny thing.', 0.6)}
+      <div class="lock-groups">
+        ${w.locks.wins.length ? `<div class="lg rise" style="--d:.9s"><div class="lg-t">🎯 Sharpshooters +2</div>${faces(w.locks.wins, 96, 1)}</div>` : ''}
+        ${w.locks.losses.length ? `<div class="lg rise" style="--d:1.2s"><div class="lg-t">💥 Busted −1</div>${faces(w.locks.losses, 96, 1.3)}</div>` : ''}
+      </div>`);
+  }
+
   if (w.masterDetective.length) {
     const top = w.masterDetective;
     add('detective', 'Master Detective', `
@@ -159,6 +172,15 @@ function buildSlides(view) {
       ${faces(top.map((r) => r.id), top.length > 3 ? 150 : 230, 0.4)}
       ${big(`${top[0].correct}<small>/${top[0].eligible}</small>`, 0.9, 'mid')}
       ${line(top.length > 1 ? `A ${top.length}-way tie for the sharpest eyes in the room.` : `${esc(SS.name(top[0].id))} cracked the most cases.`, 1.2)}`);
+  }
+
+  if (w.hottestStreak && w.hottestStreak.length && w.hottestStreak[0].best >= 3) {
+    const hs = w.hottestStreak.slice(0, 4);
+    add('streak', 'Hottest streak', `
+      ${kicker('🔥 Hottest streak', 0.1)}
+      ${faces(hs.map((r) => r.id), hs.length > 2 ? 150 : 220, 0.4)}
+      ${big(`${hs[0].best} in a row`, 0.9, 'mid')}
+      ${line(hs.length > 1 ? 'Nobody could cool them down.' : 'Correct, correct, correct… unstoppable.', 1.2)}`);
   }
 
   if (w.usualSuspect.length) {
@@ -221,6 +243,22 @@ function buildSlides(view) {
       ${line(e[0].correct === 0 ? 'A perfectly clean sheet. Bold strategy. Respect.' : 'Trusting their gut, against all evidence.', 1.2)}`);
   }
 
+  if (w.superlatives && w.superlatives.length) {
+    add('supers', 'Superlatives', `
+      ${kicker('🏆 The group has voted', 0.1)}
+      <div class="sups">${w.superlatives.slice(0, 6).map((sp, k) => `<div class="sup-row rise" style="--d:${0.4 + k * 0.5}s">
+        <div class="sup-q">${esc(sp.text)}</div>
+        <div class="sup-w">${sp.winners.slice(0, 3).map((x) => `<div class="face">${avatar(x.id, 84)}<div class="face-name">${esc(SS.name(x.id))}</div></div>`).join('')}</div>
+        <div class="sup-n">${sp.winners[0].count}<small>/${sp.total}</small></div></div>`).join('')}</div>`, 'wide');
+  }
+
+  const personas = Object.entries(w.personalities || {});
+  if (personas.length) {
+    add('personas', 'Detective personalities', `
+      ${kicker('🧠 Detective personalities', 0.1)}
+      <div class="personas">${personas.map(([id, p], k) => `<div class="persona pop" style="--d:${0.3 + k * 0.12}s">${avatar(id, 92)}<div class="p-e">${p.emoji}</div><div class="p-n">${esc(SS.name(id))}</div><div class="p-t">${esc(p.name)}</div></div>`).join('')}</div>`, 'wide');
+  }
+
   if (Object.keys(w.heat).length) {
     add('heat', 'Prediction heatmap', `
       ${kicker('🔥 Who suspected whom', 0.1)}
@@ -236,7 +274,7 @@ function buildSlides(view) {
 
   add('board', 'Final leaderboard', `
     ${kicker('🏆 Final leaderboard', 0.1)}
-    ${leaderboardHtml(w.board, w.nonSubmitters, `Score = correct guesses out of ${w.maxScore} (your own gift never counts)`)}`, 'wide');
+    ${leaderboardHtml(w.board, w.nonSubmitters, `Points = correct guesses (max ${w.maxScore}, your own gift never counts) + 1 for a lock that hit, −1 for a lock that missed`)}`, 'wide');
 
   add('outro', 'Outro', `
     ${big('Merry<br>Christmas!', 0.2, 'mega')}

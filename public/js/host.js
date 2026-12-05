@@ -41,11 +41,11 @@ function renderLogin() {
 // Keep typed text and focus across re-renders.
 function preserve(fn) {
   const vals = {};
-  app.querySelectorAll('input[data-keep]').forEach((i) => (vals[i.dataset.keep] = i.value));
+  app.querySelectorAll('[data-keep]').forEach((i) => (vals[i.dataset.keep] = i.value));
   const focused = document.activeElement && document.activeElement.dataset && document.activeElement.dataset.keep;
   const y = scrollY;
   fn();
-  app.querySelectorAll('input[data-keep]').forEach((i) => { if (vals[i.dataset.keep] !== undefined) i.value = vals[i.dataset.keep]; });
+  app.querySelectorAll('[data-keep]').forEach((i) => { if (vals[i.dataset.keep] !== undefined) i.value = vals[i.dataset.keep]; });
   if (focused) { const el = app.querySelector(`[data-keep="${focused}"]`); if (el) el.focus(); }
   scrollTo(0, y);
 }
@@ -106,6 +106,13 @@ function lobby(s) {
       <div class="stat"><b>${c.submitted}</b><span>submitted</span></div>
     </div>
     <div style="margin-top:12px">${keyHealth(s)}</div>
+    <div class="sec">Anonymous clues on the TV · ${s.hints.length}</div>
+    ${s.hints.length
+      ? s.hints.map((h) => `<div class="person"><div>${avatar(h.recipient, 36)}</div><div class="meta"><b>${esc(SS.name(h.recipient))}'s Santa says:</b><span class="muted">“${esc(h.text)}”</span></div><button class="btn small danger" data-hint="${h.id}">Remove</button></div>`).join('')
+      : '<p class="muted" style="font-size:.85rem">Players post one clue about themselves after saying who they drew. Remove anything that gives too much away.</p>'}
+    <div class="sec">Superlatives (one per line, max 6)</div>
+    <textarea data-keep="sups" id="sups" rows="4" class="ta">${esc(s.superlatives.map((x) => x.text).join('\n'))}</textarea>
+    <button class="btn small" id="save-sups" style="margin-top:8px">Save superlatives</button>
     <div class="sec">Join link (also on the TV)</div>
     <div class="card" style="word-break:break-all;font-weight:700">${esc(s.joinUrl)}</div>
     <div class="sec">Players · tap a face to add a photo</div>
@@ -185,7 +192,7 @@ function finale(s) {
 function footer(s) {
   return `
     <div class="sec" style="margin-top:34px">Backup & admin</div>
-    ${s.phase !== 'lobby' ? `<a class="btn ghost big" href="/export.csv?pin=${encodeURIComponent(pin)}" download>⬇️ Export CSV (predictions + results)</a>` : '<p class="muted" style="font-size:.85rem">CSV export unlocks after predictions lock (keeps guesses private).</p>'}
+    ${s.phase === 'finale' ? `<a class="btn ghost big" href="/export.csv?pin=${encodeURIComponent(pin)}" download>⬇️ Export CSV (predictions, clues, results)</a>` : '<p class="muted" style="font-size:.85rem">CSV export unlocks in the Wrapped finale, so it can never spoil an unrevealed pairing for you.</p>'}
     <details><summary>Activity log</summary><div class="audit">${s.host.audit.map((a) => `<div>${new Date(a.t).toLocaleTimeString()} · ${esc(a.detail || a.action)}</div>`).join('') || 'Nothing yet.'}</div></details>
     <details><summary style="color:#ff8a9c">Danger zone</summary>
       <p class="muted">Reset wipes draws, predictions and reveals but keeps names & photos (a backup file is saved). Good for a test run before the party.</p>
@@ -214,6 +221,8 @@ function bind(s) {
   );
   on('add', async () => { const i = $('newname'); if (!i.value.trim()) return; const r = await act('host:participant:add', { name: i.value }); if (r.ok) i.value = ''; });
   on('rename-ev', async () => { const i = $('evname'); const r = await act('host:event', { name: i.value }); if (r.ok) i.value = ''; });
+  app.querySelectorAll('[data-hint]').forEach((b) => (b.onclick = () => { if (confirm('Remove this clue from the TV?')) act('host:hint:remove', { id: b.dataset.hint }); }));
+  on('save-sups', async () => { const r = await act('host:superlatives', { lines: $('sups').value }); if (r.ok) toast('Superlatives saved'); });
   on('lock', () => {
     const notIn = s.participants.filter((p) => !p.submitted).map((p) => p.name);
     if (confirm(notIn.length ? `Lock now? Not submitted yet: ${notIn.join(', ')}. They'll spectate.` : 'Everyone submitted. Lock predictions?')) act('host:lock');

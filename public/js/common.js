@@ -40,6 +40,7 @@ function hashColor(str) {
   for (const c of String(str)) h = (h * 31 + c.charCodeAt(0)) >>> 0;
   return AV_COLORS[h % AV_COLORS.length];
 }
+window.avatarColor = hashColor;
 /** Avatar HTML for a participant id (or object). size in px. */
 window.avatar = function (idOrP, size, cls) {
   const p = typeof idOrP === 'string' ? SS.person(idOrP) : idOrP;

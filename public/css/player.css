@@ -79,3 +79,28 @@ body { min-height: 100dvh; }
 .scorecard .sc-row { display: flex; align-items: center; gap: 8px; padding: 5px 0; font-weight: 800; font-size: 0.92rem; }
 .scorecard .sc-row .nm { flex: 1; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .scorecard .mark { width: 30px; text-align: center; font-size: 1.1rem; }
+
+/* ---------- clues, locks, superlatives, reactions ---------- */
+.clue-card { margin-bottom: 14px; }
+.clue-card .saved { margin-top: 10px; font-weight: 700; color: var(--mint); font-size: 0.92rem; }
+.linkbtn { background: none; border: 0; color: var(--muted); text-decoration: underline; font-size: 0.85rem; padding: 0 4px; }
+.slot .clue { display: block; font-style: normal; font-size: 0.8rem; font-weight: 700; color: var(--gold); margin-top: 3px; line-height: 1.25; }
+.clue-box { background: rgba(255, 204, 51, 0.12); border-left: 4px solid var(--gold); border-radius: 10px; padding: 9px 12px; font-weight: 700; margin-bottom: 12px; }
+.lock-card { margin-bottom: 12px; box-shadow: inset 0 0 0 2px rgba(61, 255, 197, 0.35); }
+.lockpill { display: inline-block; font-size: 0.68rem; font-weight: 900; letter-spacing: 0.06em; background: var(--mint); color: var(--ink); border-radius: 99px; padding: 2px 8px; vertical-align: middle; }
+.lockpill.big { font-size: 0.95rem; padding: 8px 14px; margin-top: 6px; }
+.slot.locked { box-shadow: inset 0 0 0 3px var(--mint); }
+.sec-title { margin: 22px 0 10px; font-weight: 900; }
+.sec-title .muted { font-weight: 600; font-size: 0.85rem; }
+.slot.sup .who b { font-size: 0.98rem; }
+.empty.small { width: 44px; height: 44px; font-size: 1.1rem; }
+.react-dock { position: fixed; left: 0; right: 0; bottom: 0; z-index: 20; padding: 10px 10px calc(10px + env(safe-area-inset-bottom)); background: linear-gradient(transparent, var(--night) 40%); }
+.react-bar { max-width: 560px; margin: 0 auto; display: grid; grid-template-columns: repeat(8, 1fr); gap: 6px; background: var(--night-2); border-radius: 22px; padding: 8px; box-shadow: inset 0 0 0 1px var(--line); }
+.react { border: 0; background: transparent; font-size: 1.7rem; padding: 6px 0; border-radius: 14px; }
+.react:active { background: rgba(255, 255, 255, 0.1); }
+.react.bump { animation: pop 0.35s ease; }
+.persona-emoji { font-size: 6rem; line-height: 1; }
+.story .card-body.stay { z-index: 5; pointer-events: none; }
+.story .card-body.stay .save-img { pointer-events: auto; }
+.clue-card.skipped { padding: 12px 16px; }
+.linkbtn { white-space: nowrap; }

@@ -1,16 +1,18 @@
-// Player phone: pick your name -> say who you drew -> guess everyone's Santa -> watch -> personal Wrapped.
-/* global SS, avatar, esc, act, toast, shapes, confetti, plural, Wrapped */
+// Player phone: pick your name -> say who you drew (+ leave a clue) -> guess everyone's Santa,
+// pick a lock, vote superlatives -> react live during reveals -> personal Wrapped.
+/* global SS, avatar, avatarColor, esc, act, toast, shapes, confetti, plural, Wrapped */
 'use strict';
 
 const app = document.getElementById('app');
 let token = localStorage.getItem('ss-token');
 let myId = null;
-let sheetFor = null; // recipient id whose picker is open
+let sheetFor = null; // recipient id whose guess picker is open
+let sheetSup = null; // superlative prompt id whose picker is open
+let sheetShown = null; // so the sheet only slides up once
 let editingDraw = false;
 let storyIdx = 0;
 let storyTimer = null;
 let lastRevealKey = null;
-let sheetShown = null; // so the sheet only slides up once
 
 function hello() {
   SS.socket.emit('hello', { role: 'player', token }, (res) => {
@@ -22,12 +24,29 @@ SS.socket.on('connect', hello);
 
 SS.onState(render);
 
+// Keep typed text, focus and scroll across re-renders (other people's actions re-render this screen).
+function preserve(fn) {
+  const vals = {};
+  app.querySelectorAll('[data-keep]').forEach((i) => (vals[i.dataset.keep] = i.value));
+  const a = document.activeElement;
+  const focused = a && a.dataset && a.dataset.keep;
+  const sel = focused ? [a.selectionStart, a.selectionEnd] : null;
+  const y = scrollY;
+  fn();
+  app.querySelectorAll('[data-keep]').forEach((i) => { if (vals[i.dataset.keep] !== undefined) i.value = vals[i.dataset.keep]; });
+  if (focused) {
+    const el = app.querySelector(`[data-keep="${focused}"]`);
+    if (el) { el.focus(); try { el.setSelectionRange(sel[0], sel[1]); } catch { /* not a text field */ } }
+  }
+  scrollTo(0, y);
+}
+
 function render(s) {
   const me = s.me && s.me.id === myId ? s.me : null;
   if (!me) return renderPickName(s);
   if (s.phase === 'lobby') {
     if (!me.report || editingDraw) return renderDraw(s, me);
-    return renderPredict(s, me);
+    return preserve(() => renderPredict(s, me));
   }
   if (s.phase === 'locked') return renderLocked(s, me);
   if (s.phase === 'reveal') return renderLive(s, me);
@@ -41,6 +60,8 @@ function render(s) {
 function hero(color, fg, inner, seed) {
   return `<div class="hero" style="background:${color};color:${fg}">${shapes(seed || 1, ['rgba(255,255,255,0.25)', 'rgba(0,0,0,0.12)'], 3)}<div class="layer">${inner}</div></div>`;
 }
+const nm = (id, me) => (id === me.id ? 'You' : esc(SS.name(id)));
+const hintsFor = (s, r) => (s.hints || []).filter((h) => h.recipient === r);
 
 // ---------- 1. who are you ----------
 function renderPickName(s) {
@@ -87,7 +108,9 @@ function renderDraw(s, me) {
   if (c) c.onclick = () => { editingDraw = false; render(SS.state); };
 }
 
-// ---------- 3. predictions ----------
+// ---------- 3. predictions, lock, clue, superlatives ----------
+const CLUE_IDEAS = ['I have been to Japan', 'I own a cat', "I'm the tallest one here", 'I hate pineapple on pizza', 'My birthday is in summer'];
+
 function renderPredict(s, me) {
   const preds = me.predictions || {};
   const ordered = [...s.participants].sort((a, b) => (a.id === me.id ? -1 : b.id === me.id ? 1 : 0));
@@ -98,69 +121,162 @@ function renderPredict(s, me) {
     .map((p) => {
       const fixed = p.id === me.report;
       const g = preds[p.id];
+      const locked = me.lock === p.id;
       const label = p.id === me.id ? "Who's <u>your</u> Secret Santa?" : fixed ? 'Your recipient 🎁' : `${esc(p.name)}'s Santa is…`;
-      return `<button class="slot ${g ? 'filled' : ''} ${fixed ? 'fixed' : ''} ${p.id === me.id ? 'me' : ''}" data-r="${p.id}" ${fixed ? 'disabled' : ''}>
+      const clues = fixed ? [] : hintsFor(s, p.id);
+      return `<button class="slot ${g ? 'filled' : ''} ${fixed ? 'fixed' : ''} ${p.id === me.id ? 'me' : ''} ${locked ? 'locked' : ''}" data-r="${p.id}" ${fixed ? 'disabled' : ''}>
         ${avatar(p, 54)}
-        <div class="who"><b>${p.id === me.id ? 'You' : esc(p.name)}</b><span>${label}</span></div>
+        <div class="who"><b>${p.id === me.id ? 'You' : esc(p.name)}${locked ? ' <span class="lockpill">🔒 LOCK</span>' : ''}</b><span>${label}</span>
+          ${clues.map((h) => `<em class="clue">💬 “${esc(h.text)}”</em>`).join('')}</div>
         <div class="guess">${g ? avatar(g, 52) + `<span>${g === me.id ? 'You' : esc(SS.name(g))}</span>` : '<div class="empty">?</div>'}</div>
       </button>`;
     })
     .join('');
 
+  const myRecipient = SS.name(me.report);
+  const skipped = !me.hint && localStorage.getItem('ss-clue-skip') === token;
+  const clueCard = skipped
+    ? `<div class="card clue-card skipped"><span class="muted" style="font-weight:700">🕵️ No clue posted (skipped).</span> <button class="linkbtn" id="unskip-clue">Add one</button></div>`
+    : `<div class="card clue-card">
+    <div class="row" style="justify-content:space-between"><div class="step" style="color:var(--gold);margin:0">🕵️ Your anonymous clue <span class="muted">· optional</span></div>${me.hint ? '' : '<button class="linkbtn" id="skip-clue">Skip, no clue</button>'}</div>
+    <p class="muted" style="margin:4px 0 10px;font-weight:600">Shown on the TV as <b>"${esc(myRecipient)}'s Santa says…"</b>. Make it a real hint about you, but don't make it too easy.</p>
+    <div class="row"><input type="text" data-keep="clue" id="clue" maxlength="100" placeholder="${esc(CLUE_IDEAS[(s.participants.findIndex((p) => p.id === me.id) + 5) % CLUE_IDEAS.length])}…"><button class="btn small ${me.hint ? 'ghost' : 'gold'}" id="save-clue">${me.hint ? 'Update' : 'Post'}</button></div>
+    ${me.hint ? `<div class="saved">Posted: “${esc(me.hint)}” <button class="linkbtn" id="del-clue">remove</button></div>` : ''}
+  </div>`;
+
+  const lockCard = `<div class="card lock-card">
+    <div class="step" style="color:var(--mint)">🔒 Lock of the night</div>
+    ${me.lock
+      ? `<p style="margin:6px 0 0;font-weight:700">You locked <b>${me.lock === me.id ? 'your own Santa' : esc(SS.name(me.lock)) + "'s Santa"}</b>${preds[me.lock] ? ` = ${nm(preds[me.lock], me)}` : ''}. Right: <b>+2</b>. Wrong: <b>−1</b>.</p>`
+      : `<p class="muted" style="margin:6px 0 0;font-weight:600">Pick the one guess you're surest about. Right = <b>2 points</b>, wrong = <b>−1</b>. Open any guess and tap "Make this my lock".</p>`}
+  </div>`;
+
+  const sups = s.superlatives || [];
+  const supCard = sups.length
+    ? `<div class="sec-title">🏆 Bonus: superlatives <span class="muted">(revealed in the finale)</span></div>
+      ${sups.map((sp) => {
+        const v = me.supVotes[sp.id];
+        return `<button class="slot sup ${v ? 'filled' : ''}" data-sup="${sp.id}"><div class="who"><b>${esc(sp.text)}</b><span>${v ? 'Your vote' : 'Tap to vote'}</span></div><div class="guess">${v ? avatar(v, 46) + `<span>${esc(SS.name(v))}</span>` : '<div class="empty small">?</div>'}</div></button>`;
+      }).join('')}`
+    : '';
+
   app.innerHTML = `<div class="screen">
     ${hero('var(--mint)', 'var(--ink)', `<div class="step">Step 2 of 2</div><div class="display">Who's gifting whom?</div><p>Guess everyone's Secret Santa. Each person can be one Santa only. Edit as much as you like until the host locks it.</p>`, 4)}
-    <div class="progress"><div class="row" style="justify-content:space-between;font-weight:800;margin-bottom:8px"><span>${filled} / ${total} filled</span>${me.submitted ? '<span class="chip ok">Submitted ✓</span>' : '<span class="chip warn">Not submitted</span>'}</div><div class="bar"><span style="width:${(filled / total) * 100}%"></span></div></div>
+    ${clueCard}
+    <div class="progress"><div class="row" style="justify-content:space-between;font-weight:800;margin-bottom:8px"><span>${filled} / ${total} filled${me.lock ? ' · 🔒 set' : ''}</span>${me.submitted ? '<span class="chip ok">Submitted ✓</span>' : '<span class="chip warn">Not submitted</span>'}</div><div class="bar"><span style="width:${(filled / total) * 100}%"></span></div></div>
+    ${lockCard}
     ${slots}
-    <button class="btn ghost small" id="redraw" style="margin-top:8px">Change who I drew</button>
+    ${supCard}
+    <button class="btn ghost small" id="redraw" style="margin-top:14px">Change who I drew</button>
     <div class="dock"><div class="inner">
       <button class="btn big ${me.submitted ? 'ghost' : 'red'}" id="submit" ${complete ? '' : 'disabled'}>
         ${me.submitted ? 'Submitted ✓ (edits auto-save)' : complete ? 'Submit my predictions 🎁' : `${total - filled} left to fill`}
       </button>
     </div></div>
-    ${sheetFor ? sheetHtml(s, me, preds) : ''}
+    ${sheetFor ? guessSheet(s, me, preds) : sheetSup ? supSheet(s, me) : ''}
   </div>`;
 
-  app.querySelectorAll('.slot:not([disabled])').forEach((b) => b.addEventListener('click', () => { sheetFor = b.dataset.r; render(SS.state); }));
+  app.querySelectorAll('.slot[data-r]:not([disabled])').forEach((b) => b.addEventListener('click', () => { sheetFor = b.dataset.r; sheetSup = null; render(SS.state); }));
+  app.querySelectorAll('.slot[data-sup]').forEach((b) => b.addEventListener('click', () => { sheetSup = b.dataset.sup; sheetFor = null; render(SS.state); }));
   document.getElementById('redraw').onclick = () => { editingDraw = true; render(SS.state); };
+  const skipBtn = document.getElementById('skip-clue');
+  if (skipBtn) skipBtn.onclick = () => { localStorage.setItem('ss-clue-skip', token); render(SS.state); };
+  const unskip = document.getElementById('unskip-clue');
+  if (unskip) unskip.onclick = () => { localStorage.removeItem('ss-clue-skip'); render(SS.state); };
+  const clue = document.getElementById('clue');
+  if (clue) {
+    const postClue = async () => {
+      if (!clue.value.trim()) return toast('Type a clue first, or tap "Skip, no clue".', true);
+      const r = await act('player:hint', { text: clue.value });
+      if (r.ok) { clue.value = ''; toast('Clue posted to the TV 🕵️'); }
+    };
+    document.getElementById('save-clue').onclick = postClue;
+    clue.onkeydown = (e) => e.key === 'Enter' && postClue();
+  }
+  const del = document.getElementById('del-clue');
+  if (del) del.onclick = () => act('player:hint', { text: '' });
   document.getElementById('submit').onclick = async () => {
     if (me.submitted) return toast('Already in! Changes save automatically while you stay complete.');
+    if (!me.lock && !confirm("You haven't picked a lock of the night (+2 if right). Submit anyway?")) return;
     const res = await act('player:submit');
     if (res.ok) { toast("You're in! 🎄 You can still edit until the host locks."); confetti(120); }
   };
-  if (sheetFor) bindSheet(me);
+  if (sheetFor || sheetSup) bindSheet(me);
 }
 
-function sheetHtml(s, me, preds) {
+function sheetShell(key, title, body) {
+  const still = sheetShown === key ? 'still' : '';
+  sheetShown = key;
+  return `<div class="sheet-bg ${still}" id="sheet-bg"></div>
+  <div class="sheet ${still}"><div class="inner">${title}${body}</div></div>`;
+}
+
+function guessSheet(s, me, preds) {
   const r = sheetFor;
   const where = {};
   for (const [rr, g] of Object.entries(preds)) where[g] = rr;
   const options = s.participants.filter((p) => p.id !== r && p.id !== me.id);
-  const still = sheetShown === r ? 'still' : '';
-  sheetShown = r;
-  return `<div class="sheet-bg ${still}" id="sheet-bg"></div>
-  <div class="sheet ${still}"><div class="inner">
-    <div class="row" style="margin-bottom:6px">${avatar(r, 44)}<h3 class="grow">${r === me.id ? 'Who is your Santa?' : `Who is ${esc(SS.name(r))}'s Santa?`}</h3></div>
-    <div class="pick-grid">
+  const clues = hintsFor(s, r);
+  const isLock = me.lock === r;
+  return sheetShell(
+    'g' + r,
+    `<div class="row" style="margin-bottom:6px">${avatar(r, 44)}<h3 class="grow">${r === me.id ? 'Who is your Santa?' : `Who is ${esc(SS.name(r))}'s Santa?`}</h3></div>
+     ${clues.map((h) => `<div class="clue-box">💬 Their Santa says: “${esc(h.text)}”</div>`).join('')}`,
+    `<div class="pick-grid">
       ${options.map((p) => {
         const on = preds[r] === p.id;
         const elsewhere = where[p.id] && where[p.id] !== r;
         return `<button class="pick ${on ? 'on' : ''}" data-g="${p.id}">${avatar(p, 58)}<span>${esc(p.name)}</span>${elsewhere ? `<small>now on ${esc(where[p.id] === me.id ? 'you' : SS.name(where[p.id]))}</small>` : ''}</button>`;
       }).join('')}
     </div>
-    <div class="row" style="margin-top:16px">
+    <button class="btn big ${isLock ? 'mint' : 'ghost'}" id="lock-this" style="margin-top:14px">${isLock ? '🔒 This is my lock of the night (tap to unlock)' : '🔒 Make this my lock of the night'}</button>
+    <div class="row" style="margin-top:10px">
       ${preds[r] ? '<button class="btn ghost grow" id="clear">Clear</button>' : ''}
       <button class="btn grow" id="close">Done</button>
     </div>
-    <p class="muted" style="font-size:.85rem;margin-bottom:0">Picking someone who's already on another person moves them here.</p>
-  </div></div>`;
+    <p class="muted" style="font-size:.85rem;margin-bottom:0">Picking someone who's already on another person moves them here.</p>`
+  );
+}
+
+function supSheet(s, me) {
+  const sp = s.superlatives.find((x) => x.id === sheetSup);
+  if (!sp) { sheetSup = null; return ''; }
+  const v = me.supVotes[sp.id];
+  return sheetShell(
+    's' + sp.id,
+    `<h3>🏆 ${esc(sp.text)}</h3>`,
+    `<div class="pick-grid">${s.participants.filter((p) => p.id !== me.id).map((p) => `<button class="pick ${v === p.id ? 'on' : ''}" data-v="${p.id}">${avatar(p, 58)}<span>${esc(p.name)}</span></button>`).join('')}</div>
+     <div class="row" style="margin-top:16px">${v ? '<button class="btn ghost grow" id="clear">Clear vote</button>' : ''}<button class="btn grow" id="close">Done</button></div>
+     <p class="muted" style="font-size:.85rem;margin-bottom:0">Votes are anonymous. Winners are announced in the Wrapped finale.</p>`
+  );
 }
 
 function bindSheet(me) {
-  const close = () => { sheetFor = null; sheetShown = null; render(SS.state); };
+  const close = () => { sheetFor = null; sheetSup = null; sheetShown = null; render(SS.state); };
   document.getElementById('sheet-bg').onclick = close;
   document.getElementById('close').onclick = close;
   const clr = document.getElementById('clear');
+  if (sheetSup) {
+    const pid = sheetSup;
+    if (clr) clr.onclick = () => act('player:supVote', { promptId: pid, personId: null });
+    app.querySelectorAll('.sheet [data-v]').forEach((b) =>
+      (b.onclick = async () => {
+        const r = await act('player:supVote', { promptId: pid, personId: b.dataset.v });
+        if (r.ok) {
+          const next = SS.state.superlatives.find((sp) => !SS.state.me.supVotes[sp.id]);
+          sheetSup = next ? next.id : null;
+          render(SS.state);
+        }
+      })
+    );
+    return;
+  }
   if (clr) clr.onclick = async () => { await act('player:predict', { recipientId: sheetFor, giverId: null }); };
+  document.getElementById('lock-this').onclick = async () => {
+    const r = sheetFor;
+    const res = await act('player:lock', { recipientId: me.lock === r ? null : r });
+    if (res.ok) toast(me.lock === r ? 'Lock removed.' : `🔒 Locked in on ${r === me.id ? 'your own Santa' : SS.name(r) + "'s Santa"}!`);
+  };
   app.querySelectorAll('.sheet .pick').forEach((b) =>
     b.addEventListener('click', async () => {
       const r = sheetFor;
@@ -187,6 +303,10 @@ function renderLocked(s, me) {
 }
 
 // ---------- 5. live reveal ----------
+function reactionBar(s) {
+  return `<div class="react-dock"><div class="react-bar">${(s.reactions || []).map((e) => `<button class="react" data-e="${e}">${e}</button>`).join('')}</div></div>`;
+}
+
 function renderLive(s, me) {
   stopStory();
   const cur = s.current;
@@ -196,18 +316,21 @@ function renderLive(s, me) {
     const r = cur.recipient;
     const myGuess = preds[r];
     const own = me.report === r;
+    const myLock = me.lock === r;
     if (cur.stage === 'question') {
       live = `<div class="live" style="background:var(--violet);color:#fff">${shapes(7, ['rgba(255,255,255,.18)'], 3)}<div class="layer">
         ${avatar(r, 96, 'pop')}<div class="display" style="margin-top:14px">Who is ${esc(r === me.id ? 'YOUR' : SS.name(r) + "'s")} Santa?</div>
-        <p style="font-weight:700">${own ? "You know this one. Act natural. 😇" : myGuess ? `You guessed <b>${esc(myGuess === me.id ? 'yourself' : SS.name(myGuess))}</b>` : "You didn't guess this one."}</p></div></div>`;
+        <p style="font-weight:700">${own ? 'You know this one. Act natural. 😇' : myGuess ? `You guessed <b>${esc(myGuess === me.id ? 'yourself' : SS.name(myGuess))}</b>` : "You didn't guess this one."}</p>
+        ${myLock ? '<div class="lockpill big">🔒 This is your lock. +2 or −1!</div>' : ''}</div></div>`;
     } else {
       const right = cur.giver === myGuess;
       const key = r + cur.giver;
-      if (lastRevealKey !== key) { lastRevealKey = key; if (right && !own && me.submitted) setTimeout(() => confetti(140), 300); }
+      if (lastRevealKey !== key) { lastRevealKey = key; if (right && !own && me.submitted) setTimeout(() => confetti(myLock ? 260 : 140), 300); }
       const bg = own ? 'var(--gold)' : right ? 'var(--mint)' : 'var(--red)';
+      const verdict = own ? 'Your gift! 🎁' : !me.submitted ? 'Revealed!' : myLock ? (right ? 'LOCK HIT! +2 🔒' : 'Lock busted −1 💥') : right ? 'Called it! ✓' : 'Nope ✗';
       live = `<div class="live" style="background:${bg};color:var(--ink)">${shapes(8, ['rgba(255,255,255,.25)'], 3)}<div class="layer">
         <div class="row" style="justify-content:center">${avatar(cur.giver, 84, 'pop')}<div class="display" style="font-size:2rem">→</div>${avatar(r, 84)}</div>
-        <div class="verdict">${own ? 'Your gift! 🎁' : !me.submitted ? 'Revealed!' : right ? 'Called it! ✓' : 'Nope ✗'}</div>
+        <div class="verdict">${verdict}</div>
         <p style="font-weight:700">${esc(SS.name(cur.giver))} is ${esc(r === me.id ? 'your' : SS.name(r) + "'s")} Santa${!own && myGuess && !right ? ` · you said ${esc(myGuess === me.id ? 'you' : SS.name(myGuess))}` : ''}</p></div></div>`;
     }
   } else {
@@ -217,12 +340,20 @@ function renderLive(s, me) {
   const mine = lb && lb.rows.find((r) => r.id === me.id);
   const mini = lb
     ? `<div class="card mini-lb" style="margin-top:16px"><div class="row" style="justify-content:space-between;margin-bottom:6px"><b>Live leaderboard</b><span class="muted">${lb.revealedCount}/${s.participants.length} revealed</span></div>
-      ${lb.rows.slice(0, 12).map((r) => `<div class="r ${r.id === me.id ? 'me' : ''}"><span class="n">${r.rank}</span>${avatar(r.id, 32)}<span class="grow">${esc(SS.name(r.id))}</span><span>${r.correct}/${r.eligible}</span></div>`).join('')}</div>`
+      ${lb.rows.slice(0, 12).map((r) => `<div class="r ${r.id === me.id ? 'me' : ''}"><span class="n">${r.rank}</span>${avatar(r.id, 32)}<span class="grow">${esc(SS.name(r.id))}${r.lock === 'win' ? ' 🔒✓' : r.lock === 'loss' ? ' 🔒✗' : ''}</span><span>${r.points} pts</span></div>`).join('')}</div>`
     : '';
-  app.innerHTML = `<div class="screen">
-    ${mine ? `<div class="row" style="justify-content:space-between;margin-bottom:12px;font-weight:800"><span>You: ${mine.correct} correct</span><span class="chip ok">#${mine.rank}</span></div>` : ''}
+  app.innerHTML = `<div class="screen" style="padding-bottom:110px">
+    ${mine ? `<div class="row" style="justify-content:space-between;margin-bottom:12px;font-weight:800"><span>You: ${mine.points} pts · ${mine.correct} correct</span><span class="chip ok">#${mine.rank}</span></div>` : ''}
     ${live}${mini}
+    ${reactionBar(s)}
   </div>`;
+  app.querySelectorAll('.react').forEach((b) =>
+    (b.onclick = () => {
+      SS.socket.emit('player:react', { e: b.dataset.e });
+      b.classList.remove('bump'); void b.offsetWidth; b.classList.add('bump');
+      if (navigator.vibrate) navigator.vibrate(15);
+    })
+  );
 }
 
 // ---------- 6. personal Wrapped stories ----------
@@ -235,10 +366,17 @@ function storyCards(s, me) {
   const name = SS.name(me.id);
   cards.push({ t: T[0], html: `<div class="kick">${esc(s.eventName)}</div><div class="display">${esc(name)},<br>your Secret Santa Wrapped is here.</div>` });
   if (P.submitted) {
-    cards.push({ t: T[2], html: `<div class="kick">Your detective score</div><div class="display giant">${P.correct}</div><div class="text">correct out of ${P.eligible} guesses.<br>That's ${Math.round((P.eligible ? P.correct / P.eligible : 0) * 100)}% accuracy.</div>` });
+    cards.push({ t: T[2], html: `<div class="kick">Your detective score</div><div class="display giant">${P.points}</div><div class="text">points. ${P.correct} of ${P.eligible} guesses right${P.lock && P.lock.result !== 'pending' ? `, ${P.lock.result === 'win' ? 'plus your lock bonus' : 'minus your busted lock'}` : ''}.</div>` });
     const tied = s.wrapped.board.filter((r) => r.rank === P.rank).length > 1;
     const flavour = P.rank === 1 ? 'Top of the class. 🏆' : P.rank <= 3 ? 'Podium finish. 🥉' : P.rank > P.players / 2 ? "Santa's secrets were safe with you." : 'Solidly suspicious.';
     cards.push({ t: T[3], html: `<div class="kick">Your rank</div><div class="display giant">#${P.rank}</div><div class="text">of ${P.players} players${tied ? ' (tied)' : ''}. ${flavour}</div>` });
+    if (P.lock && P.lock.result !== 'pending') {
+      const win = P.lock.result === 'win';
+      cards.push({ t: win ? T[1] : T[7], html: `<div class="kick">🔒 Your lock of the night</div><div class="text">You bet it all that ${P.lock.recipient === me.id ? 'your' : esc(SS.name(P.lock.recipient)) + "'s"} Santa was…</div>${P.lock.guess ? avatar(P.lock.guess, 150, 'pop') : ''}<div class="display">${P.lock.guess ? esc(SS.name(P.lock.guess)) : '?'}</div><div class="display" style="font-size:2.6rem">${win ? 'NAILED IT. +2' : 'Nope. −1 💥'}</div>` });
+    }
+    if (P.personality) {
+      cards.push({ t: T[6], html: `<div class="kick">Your detective personality</div><div class="persona-emoji pop">${P.personality.emoji}</div><div class="display">${esc(P.personality.name)}</div><div class="text">${esc(P.personality.line)}</div>` });
+    }
   } else {
     cards.push({ t: T[2], html: `<div class="kick">This year</div><div class="display">You sat out the guessing.</div><div class="text">No score, no pressure. Next year, detective.</div>` });
   }
@@ -247,11 +385,22 @@ function storyCards(s, me) {
   }
   const sq = P.suspectedBy === 0 ? 'Nobody suspected you once. Suspiciously innocent.' : P.suspectedBy >= 4 ? 'People clearly think you are up to something.' : 'Under mild suspicion.';
   cards.push({ t: T[4], html: `<div class="kick">You were suspected</div><div class="display giant">${P.suspectedBy}×</div><div class="text">${sq}</div>` });
+  if (P.superlativesWon.length) {
+    cards.push({ t: T[3], html: `<div class="kick">🏆 The group has spoken</div><div class="text">You were voted</div>${P.superlativesWon.map((t) => `<div class="display" style="font-size:2.4rem">${esc(t)}</div>`).join('')}` });
+  }
   if (P.submitted) {
     const rows = P.guesses
-      .map((g) => `<div class="sc-row">${avatar(g.recipient, 30)}<span class="nm">${esc(g.recipient === me.id ? 'You' : SS.name(g.recipient))}</span>${g.guess ? avatar(g.guess, 30) : '<span style="width:30px"></span>'}<span class="mark">${g.own ? '🎁' : g.correct ? '✅' : '❌'}</span></div>`)
+      .map((g) => `<div class="sc-row">${avatar(g.recipient, 30)}<span class="nm">${esc(g.recipient === me.id ? 'You' : SS.name(g.recipient))}${g.locked ? ' 🔒' : ''}</span>${g.guess ? avatar(g.guess, 30) : '<span style="width:30px"></span>'}<span class="mark">${g.own ? '🎁' : g.correct ? '✅' : '❌'}</span></div>`)
       .join('');
-    cards.push({ t: T[5], html: `<div class="row">${avatar(me.id, 64)}<div><div class="kick">Scorecard</div><div class="display" style="font-size:2.2rem">${esc(name)}</div></div></div><div class="display" style="font-size:3rem">${P.correct}/${P.eligible} · #${P.rank}</div><div class="scorecard">${rows}</div><div class="text" style="font-size:.9rem;opacity:.7">🎁 = your own gift (doesn't count) · screenshot me!</div>`, stay: true });
+    cards.push({
+      t: T[5],
+      stay: true,
+      html: `<div class="row">${avatar(me.id, 64)}<div><div class="kick">Scorecard</div><div class="display" style="font-size:2.2rem">${esc(name)}</div></div></div>
+        <div class="display" style="font-size:2.8rem">${P.points} pts · #${P.rank}</div>
+        ${P.personality ? `<div class="text" style="font-size:1rem">${P.personality.emoji} ${esc(P.personality.name)}</div>` : ''}
+        <div class="scorecard">${rows}</div>
+        <button class="btn gold big save-img" id="save-img">📸 Save as image</button>`,
+    });
   }
   return cards;
 }
@@ -261,15 +410,103 @@ function renderStory(s, me) {
   if (storyIdx >= cards.length) storyIdx = cards.length - 1;
   const c = cards[storyIdx];
   app.innerHTML = `<div class="story" style="background:${c.t.bg};color:${c.t.fg}">
-    ${shapes(storyIdx + 11, c.t.sh.filter((x) => x.toLowerCase() !== c.t.fg.toLowerCase()), c.stay ? 1 : 4)}
+    ${shapes(storyIdx + 11, c.t.sh.filter((x) => x.toLowerCase() !== c.t.fg.toLowerCase()), c.stay ? 0 : 4)}
     <div class="bars">${cards.map((_, i) => `<span class="${i < storyIdx ? 'done' : i === storyIdx ? 'now' : ''}"></span>`).join('')}</div>
-    <div class="card-body rise">${c.html}</div>
+    <div class="card-body rise ${c.stay ? 'stay' : ''}">${c.html}</div>
     <div class="tapzones"><div id="tz-prev"></div><div id="tz-next"></div></div>
     <div class="hint">${storyIdx < cards.length - 1 ? 'tap to continue' : 'tap left to go back'}</div>
   </div>`;
   const go = (d) => { stopStory(); storyIdx = Math.max(0, Math.min(cards.length - 1, storyIdx + d)); renderStory(SS.state, SS.state.me); };
   document.getElementById('tz-prev').onclick = () => go(-1);
   document.getElementById('tz-next').onclick = () => go(1);
+  const save = document.getElementById('save-img');
+  if (save) save.onclick = async (e) => {
+    e.stopPropagation();
+    save.disabled = true;
+    save.textContent = 'Making your image…';
+    try { await saveScorecard(SS.state, SS.state.me); } catch (err) { toast("Couldn't make the image. Take a screenshot instead!", true); }
+    save.disabled = false;
+    save.textContent = '📸 Save as image';
+  };
   stopStory();
   if (storyIdx < cards.length - 1) storyTimer = setTimeout(() => go(1), 6000);
+}
+
+// ---------- 7. scorecard image (1080x1920, story-sized) ----------
+const loadImg = (src) => new Promise((res) => { const i = new Image(); i.onload = () => res(i); i.onerror = () => res(null); i.src = src; });
+
+async function drawAvatar(ctx, id, x, y, size) {
+  const p = SS.person(id);
+  ctx.save();
+  ctx.beginPath();
+  ctx.arc(x + size / 2, y + size / 2, size / 2, 0, Math.PI * 2);
+  ctx.closePath();
+  ctx.clip();
+  const img = p && p.photo ? await loadImg(p.photo) : null;
+  if (img) {
+    const side = Math.min(img.width, img.height);
+    ctx.drawImage(img, (img.width - side) / 2, (img.height - side) / 2, side, side, x, y, size, size);
+  } else {
+    const col = avatarColor(p ? p.name : '?');
+    ctx.fillStyle = col;
+    ctx.fillRect(x, y, size, size);
+    ctx.fillStyle = ['#6b2bff', '#ff2e4d'].includes(col) ? '#fff' : '#14072b';
+    ctx.font = `900 ${size * 0.45}px "Segoe UI Black","Arial Black",system-ui,sans-serif`;
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.fillText((p ? p.name : '?').charAt(0).toUpperCase(), x + size / 2, y + size / 2 + size * 0.03);
+  }
+  ctx.restore();
+}
+
+async function saveScorecard(s, me) {
+  const P = me.personal;
+  const W = 1080, H = 1920;
+  const c = document.createElement('canvas');
+  c.width = W; c.height = H;
+  const x = c.getContext('2d');
+  const font = (w, px) => `${w} ${px}px "Segoe UI Black","Arial Black",system-ui,sans-serif`;
+  x.fillStyle = '#14072b'; x.fillRect(0, 0, W, H);
+  const blob = (cx, cy, r, col) => { x.fillStyle = col; x.beginPath(); x.arc(cx, cy, r, 0, 7); x.fill(); };
+  blob(1010, 120, 230, '#ff2e4d'); blob(40, 1830, 260, '#6b2bff'); blob(1040, 1760, 130, '#3dffc5');
+  x.textBaseline = 'alphabetic';
+  x.textAlign = 'left';
+  x.fillStyle = '#fff4e3'; x.font = font(900, 34); x.fillText('SECRET SANTA WRAPPED', 80, 120);
+  x.fillStyle = 'rgba(255,244,227,.6)'; x.font = font(700, 30); x.fillText(s.eventName, 80, 165);
+  await drawAvatar(x, me.id, 80, 210, 200);
+  x.fillStyle = '#fff4e3'; x.font = font(900, 92); x.fillText(SS.name(me.id), 310, 320);
+  if (P.personality) { x.fillStyle = '#ffcc33'; x.font = font(800, 40); x.fillText(`${P.personality.emoji} ${P.personality.name}`, 312, 385); }
+  x.fillStyle = '#fff4e3'; x.font = font(900, 150); x.fillText(`${P.points} pts`, 80, 580);
+  x.fillStyle = '#3dffc5'; x.font = font(900, 64); x.fillText(`#${P.rank} of ${P.players}`, 80, 660);
+  x.fillStyle = 'rgba(255,244,227,.7)'; x.font = font(700, 34); x.fillText(`${P.correct}/${P.eligible} correct${P.lock && P.lock.result !== 'pending' ? (P.lock.result === 'win' ? ' · 🔒 lock hit' : ' · 🔒 lock busted') : ''}`, 80, 715);
+  let y = 780;
+  const rowH = Math.min(86, (1780 - y) / Math.max(1, P.guesses.length));
+  const av = rowH * 0.74;
+  for (const g of P.guesses) {
+    x.fillStyle = 'rgba(255,255,255,0.06)';
+    x.beginPath(); x.roundRect ? x.roundRect(70, y, 940, rowH - 10, 24) : x.rect(70, y, 940, rowH - 10); x.fill();
+    await drawAvatar(x, g.recipient, 90, y + (rowH - 10 - av) / 2, av);
+    x.fillStyle = '#fff4e3'; x.font = font(800, av * 0.48); x.textBaseline = 'middle';
+    x.fillText(`${g.recipient === me.id ? 'You' : SS.name(g.recipient)}${g.locked ? ' 🔒' : ''}`, 110 + av, y + (rowH - 10) / 2);
+    x.fillStyle = 'rgba(255,244,227,.5)'; x.fillText('→', 600, y + (rowH - 10) / 2);
+    if (g.guess) await drawAvatar(x, g.guess, 680, y + (rowH - 10 - av) / 2, av);
+    x.fillStyle = '#fff4e3'; x.font = font(700, av * 0.6); x.fillText(g.own ? '🎁' : g.correct ? '✅' : '❌', 900, y + (rowH - 10) / 2);
+    x.textBaseline = 'alphabetic';
+    y += rowH;
+  }
+  x.fillStyle = 'rgba(255,244,227,.55)'; x.font = font(700, 28); x.fillText('🎁 = my own gift (doesn’t count)   🔒 = lock of the night', 80, 1860);
+
+  const blobOut = await new Promise((res) => c.toBlob(res, 'image/png'));
+  const file = new File([blobOut], `secret-santa-wrapped-${SS.name(me.id).toLowerCase()}.png`, { type: 'image/png' });
+  if (navigator.canShare && navigator.canShare({ files: [file] })) {
+    try { await navigator.share({ files: [file], title: 'My Secret Santa Wrapped' }); return; } catch (e) { if (e && e.name === 'AbortError') return; }
+  }
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(file);
+  a.download = file.name;
+  document.body.appendChild(a);
+  a.click();
+  a.remove();
+  setTimeout(() => URL.revokeObjectURL(a.href), 5000);
+  toast('Saved! Check your downloads 📸');
 }
