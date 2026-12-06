@@ -133,3 +133,14 @@ body { min-height: 100dvh; }
 .gift-row .stars { color: var(--gold); justify-content: flex-start; }
 .gift-row .star { font-size: min(1.6rem, 6.4vw); }
 .gift-row .rate-v { font-size: 0.8rem; }
+
+/* final answer (re-vote while the gift is opened) */
+.final-box { margin-top: 14px; background: rgba(255,255,255,0.12); border-radius: 18px; padding: 12px; text-align: left; }
+.fb-h { font-weight: 900; font-size: 1.05rem; }
+.fb-sub { font-size: .85rem; font-weight: 700; opacity: .9; margin: 4px 0 10px; }
+.fb-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 6px; }
+.fb-pick { display: flex; flex-direction: column; align-items: center; gap: 4px; padding: 8px 4px; border-radius: 14px; border: 2px solid transparent; background: rgba(0,0,0,0.18); color: inherit; font: inherit; font-weight: 800; font-size: .8rem; cursor: pointer; }
+.fb-pick small { font-size: .62rem; opacity: .8; font-weight: 700; }
+.fb-pick.on { background: var(--gold); color: var(--ink); border-color: #fff; }
+.final-verdict { display: inline-block; margin-top: 6px; padding: 6px 12px; border-radius: 99px; font-weight: 900; background: rgba(255,255,255,.6); }
+.final-verdict.bad { background: rgba(20,7,43,.15); }

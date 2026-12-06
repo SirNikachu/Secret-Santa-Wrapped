@@ -353,6 +353,19 @@ function starPicker(r, mine, label) {
 
 const photoCount = (s, r) => (s.openings || []).filter((o) => o.recipient === r).length;
 
+// Final answer while the gift is being opened: tap a face (tap again to skip). +1 right / −1 wrong.
+function finalPicker(s, me, r) {
+  if (!me.canFinal) return '';
+  const fin = (me.finals || {})[r] || null;
+  const first = (me.predictions || {})[r] || null;
+  const opts = s.participants.filter((p) => p.id !== r && p.id !== me.id);
+  return `<div class="final-box">
+    <div class="fb-h">🗳️ Final answer: who is ${esc(r === me.id ? 'your' : SS.name(r) + "'s")} Santa?</div>
+    <div class="fb-sub">${fin ? `Locked in: <b>${esc(SS.name(fin))}</b>. Tap again to skip.` : 'Watch them open it, then pick. <b>+1</b> if right, <b>−1</b> if wrong. Skip = 0.'}</div>
+    <div class="fb-grid">${opts.map((p) => `<button class="fb-pick ${fin === p.id ? 'on' : ''}" data-final="${p.id}">${avatar(p, 44)}<span>${esc(p.name)}</span>${first === p.id ? '<small>first guess</small>' : ''}</button>`).join('')}</div>
+  </div>`;
+}
+
 function renderLive(s, me) {
   stopStory();
   const cur = s.current;
@@ -367,7 +380,14 @@ function renderLive(s, me) {
       live = `<div class="live" style="background:var(--violet);color:#fff">${shapes(7, ['rgba(255,255,255,.18)'], 3)}<div class="layer">
         ${avatar(r, 96, 'pop')}<div class="display" style="margin-top:14px">Who is ${esc(r === me.id ? 'YOUR' : SS.name(r) + "'s")} Santa?</div>
         <p style="font-weight:700">${own ? 'You know this one. Act natural. 😇' : myGuess ? `You guessed <b>${esc(myGuess === me.id ? 'yourself' : SS.name(myGuess))}</b>` : "You didn't guess this one."}</p>
-        ${myLock ? '<div class="lockpill big">🔒 This is your lock. +2 or −1!</div>' : ''}</div></div>`;
+        ${myLock ? '<div class="lockpill big">🔒 This is your lock. +2 or −1!</div>' : ''}
+        ${finalPicker(s, me, r)}</div></div>`;
+    } else if (cur.stage === 'closed') {
+      const fin = (me.finals || {})[r];
+      live = `<div class="live" style="background:var(--violet);color:#fff">${shapes(9, ['rgba(255,255,255,.18)'], 3)}<div class="layer">
+        ${avatar(r, 96)}<div class="display" style="margin-top:14px">Voting closed 🗳️</div>
+        <p style="font-weight:700">${own ? 'Your gift. Keep that poker face. 😇' : fin ? `Your final answer: <b>${esc(SS.name(fin))}</b> (+1 or −1)` : 'No final answer from you on this one (0 points).'}</p>
+        <p class="muted" style="font-weight:700;color:#fff">Look at the TV. The reveal is next!</p></div></div>`;
     } else {
       const right = cur.giver === myGuess;
       const key = r + cur.giver;
@@ -378,6 +398,7 @@ function renderLive(s, me) {
         <div class="row" style="justify-content:center">${avatar(cur.giver, 84, 'pop')}<div class="display" style="font-size:2rem">→</div>${avatar(r, 84)}</div>
         <div class="verdict">${verdict}</div>
         <p style="font-weight:700">${esc(SS.name(cur.giver))} is ${esc(r === me.id ? 'your' : SS.name(r) + "'s")} Santa${!own && myGuess && !right ? ` · you said ${esc(myGuess === me.id ? 'you' : SS.name(myGuess))}` : ''}</p>
+        ${!own && (me.finals || {})[r] ? `<div class="final-verdict ${(me.finals || {})[r] === cur.giver ? 'ok' : 'bad'}">🗳️ Final answer ${esc(SS.name((me.finals || {})[r]))}: ${(me.finals || {})[r] === cur.giver ? '✅ +1' : '❌ −1'}</div>` : ''}
         ${own ? '<div class="rate-v">Everyone else is rating your gift now… 😬</div>' : starPicker(r, (me.ratings || {})[r], r === me.id ? 'Rate your gift' : `Rate ${esc(SS.name(cur.giver))}'s gift to ${esc(SS.name(r))}`)}
         ${r === me.id ? '' : `<button class="btn big snap-btn" data-snap="${r}">📸 Snap ${esc(SS.name(r))} opening it</button>`}
         ${photoCount(s, r) ? `<div class="snap-count">${photoCount(s, r)} photo${photoCount(s, r) === 1 ? '' : 's'} on the TV</div>` : ''}</div></div>`;
@@ -408,6 +429,14 @@ function renderLive(s, me) {
     ${reactionBar(s)}
   </div>`;
   app.querySelectorAll('[data-snap]').forEach((b) => (b.onclick = () => snapOpening(b.dataset.snap)));
+  app.querySelectorAll('[data-final]').forEach((b) =>
+    (b.onclick = () => {
+      const r = s.current.recipient;
+      const cur = (me.finals || {})[r];
+      act('player:final', { recipientId: r, giverId: cur === b.dataset.final ? null : b.dataset.final });
+      if (navigator.vibrate) navigator.vibrate(12);
+    })
+  );
   app.querySelectorAll('[data-rate]').forEach((b) =>
     (b.onclick = () => {
       const n = Number(b.dataset.rate);
@@ -437,7 +466,11 @@ function storyCards(s, me) {
   const name = SS.name(me.id);
   cards.push({ t: T[0], html: `<div class="kick">${esc(s.eventName)}</div><div class="display">${esc(name)},<br>your Secret Santa Wrapped is here.</div>` });
   if (P.submitted) {
-    cards.push({ t: T[2], html: `<div class="kick">Your detective score</div><div class="display giant">${P.points}</div><div class="text">points. ${P.correct} of ${P.eligible} guesses right${P.lock && P.lock.result !== 'pending' ? `, ${P.lock.result === 'win' ? 'plus your lock bonus' : 'minus your busted lock'}` : ''}.</div>` });
+    cards.push({ t: T[2], html: `<div class="kick">Your detective score</div><div class="display giant">${P.points}</div><div class="text">points. ${P.correct} of ${P.eligible} guesses right${P.lock && P.lock.result !== 'pending' ? `, ${P.lock.result === 'win' ? 'plus your lock bonus' : 'minus your busted lock'}` : ''}${P.finalRight || P.finalWrong ? `, and ${P.finalRight - P.finalWrong >= 0 ? '+' : '−'}${Math.abs(P.finalRight - P.finalWrong)} from final answers` : ''}.</div>` });
+    if (P.finalRight || P.finalWrong) {
+      const net = P.finalRight - P.finalWrong;
+      cards.push({ t: net > 0 ? T[1] : T[7], html: `<div class="kick">🗳️ Your final answers</div><div class="display giant">${net >= 0 ? '+' : '−'}${Math.abs(net)}</div><div class="text">${P.finalRight} right, ${P.finalWrong} wrong after watching the gifts get opened. ${net > 0 ? 'Cool under pressure. 😎' : net < 0 ? 'Second-guessing yourself was a choice. 😅' : 'Perfectly balanced.'}</div>` });
+    }
     const tied = s.wrapped.board.filter((r) => r.rank === P.rank).length > 1;
     const flavour = P.rank === 1 ? 'Top of the class. 🏆' : P.rank <= 3 ? 'Podium finish. 🥉' : P.rank > P.players / 2 ? "Santa's secrets were safe with you." : 'Solidly suspicious.';
     cards.push({ t: T[3], html: `<div class="kick">Your rank</div><div class="display giant">#${P.rank}</div><div class="text">of ${P.players} players${tied ? ' (tied)' : ''}. ${flavour}</div>` });

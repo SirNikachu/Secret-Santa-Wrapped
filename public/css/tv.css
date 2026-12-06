@@ -224,3 +224,12 @@ body.tv:not(.idle) #tv-ctrl { opacity: 0.85; }
 .lb.dense .lb-row { padding-top: 0.25vh; padding-bottom: 0.25vh; font-size: 1.6vw; }
 .lb.dense .av { --s: 3.7vh !important; }
 .lb.dense .lb-rank, .lb.dense .lb-score { font-size: 2.1vw; }
+
+/* final answers (re-vote while the gift is opened) */
+.final-live { margin-top: 2vh; background: rgba(255,255,255,0.1); border: 0.25vw dashed rgba(255,255,255,0.45); border-radius: 1.4vw; padding: 1.6vh 1.4vw; font-size: 1.7vw; font-weight: 800; line-height: 1.35; }
+.final-live .fl-n { display: inline-block; background: var(--gold); color: var(--ink); border-radius: 99px; padding: 0 0.8vw; font-weight: 900; }
+.final-live .fl-rule { font-size: 1.2vw; opacity: 0.75; margin-top: 0.6vh; }
+.first-h { margin-top: 2.4vh !important; font-size: 1.3vw !important; opacity: 0.75; }
+.first-mini { display: flex; flex-wrap: wrap; gap: 1vw; opacity: 0.8; }
+.first-mini .fm { display: inline-flex; align-items: center; gap: 0.4vw; font-size: 1.5vw; }
+.final-res { font-size: 1.8vw; font-weight: 800; margin-top: 1vh; }

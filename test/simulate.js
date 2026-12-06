@@ -166,12 +166,45 @@ function derangement(ids) {
   assert.strictEqual((await call(phones[ids[1]], 'photo:opening', { recipientId: order[0], dataUrl: testPhoto(0) })).ok, false, 'no photo before the gift is revealed');
   let photoNo = 0;
   const giverOfR = Object.fromEntries(Object.entries(draw).map(([g, rr]) => [rr, g]));
+  const finalTally = {}; // botId -> expected net points from final answers
+  let finalCastTotal = 0;
   for (const r of order) {
     assert.ok((await call(host, 'host:next', { recipientId: r })).ok);
     if (r === order[0]) assert.strictEqual((await call(phones[ids[0] === giverOfR[r] ? ids[1] : ids[0]], 'player:rate', { recipientId: r, stars: 7 })).ok, false, 'no rating before the reveal');
+    // Final answers while the gift is opened: bots vote right ~55%, wrong ~25%, skip ~20%.
+    const realG = giverOfR[r];
+    for (const id of ids) {
+      if (id === realG) {
+        assert.strictEqual((await call(phones[id], 'player:final', { recipientId: r, giverId: ids.find((x) => x !== r && x !== id) })).ok, false, 'Santa cannot vote on own gift');
+        continue;
+      }
+      const roll = Math.random();
+      if (roll < 0.2) continue;
+      const wrongs = allIds.filter((x) => x !== r && x !== id && x !== realG);
+      const pick = roll < 0.75 || !wrongs.length ? realG : wrongs[Math.floor(Math.random() * wrongs.length)];
+      if (pick === id) continue;
+      const res = await call(phones[id], 'player:final', { recipientId: r, giverId: pick });
+      if (!res.ok) { assert.ok(/spectating/.test(res.error), res.error); continue; }
+      finalTally[id] = (finalTally[id] || 0) + (pick === realG ? 1 : -1);
+      finalCastTotal++;
+    }
+    const someone = ids.find((x) => x !== realG && x !== r);
+    assert.strictEqual((await call(phones[someone], 'player:final', { recipientId: r, giverId: someone })).ok, false, 'cannot vote for yourself');
+    assert.strictEqual((await call(phones[someone], 'player:final', { recipientId: r, giverId: r })).ok, false, 'nobody is their own Santa');
+    const openView = await new Promise((res) => { tv.once('state', res); tv.emit('hello', { role: 'tv' }, () => {}); });
+    assert.strictEqual(openView.current.finalVotes, null, 'final votes hidden while voting is open');
+    assert.ok(openView.current.finalCast >= 0 && openView.current.finalEligible > 0);
+    const closedP = last(tv);
+    assert.ok((await call(host, 'host:closeVotes')).ok, 'close votes');
+    const closedView = await closedP;
+    assert.strictEqual(closedView.current.stage, 'closed');
+    assert.strictEqual(Object.values(closedView.current.finalVotes).reduce((a, b) => a + b, 0), closedView.current.finalCast, 'final votes shown once closed');
+    assert.strictEqual(closedView.current.giver, null, 'giver still hidden when voting closes');
+    assert.strictEqual((await call(phones[someone], 'player:final', { recipientId: r, giverId: realG })).ok, false, 'no voting after close');
     const tvState = last(tv);
     assert.ok((await call(host, 'host:reveal')).ok);
     const ts = await tvState;
+    assert.strictEqual(typeof ts.current.finalCorrect, 'number', 'final answers scored at reveal');
     calloutCount += (ts.current.callouts || []).length;
     assert.ok(ts.leaderboard.rows.every((row) => !('lockOn' in row)), 'locks private during reveal');
     phones[ids[0]].emit('player:react', { e: '🔥' });
@@ -240,6 +273,15 @@ function derangement(ids) {
   assert.ok(csvText.includes('clue,'), 'CSV includes clues');
   assert.ok(csvText.includes('gift_rating,'), 'CSV includes gift ratings');
   assert.strictEqual(w.ratings.length, allIds.length, 'every gift rated');
+  // Final answers: +1 / -1 each, on top of the normal points.
+  for (const row of w.board) {
+    const lockPts = row.lock === 'win' ? 1 : row.lock === 'loss' ? -1 : 0;
+    assert.strictEqual(row.finalRight - row.finalWrong, finalTally[row.id] || 0, 'final answer points for ' + row.id);
+    assert.strictEqual(row.points, row.correct + lockPts + row.finalRight - row.finalWrong, 'points add up');
+  }
+  assert.ok(w.finals && w.finals.cast === finalCastTotal, 'wrapped final-answer summary');
+  assert.ok(csvText.includes('final_answer,'), 'CSV includes final answers');
+  console.log(`Final answers OK: ${finalCastTotal} cast, ${Math.round(w.finals.accuracy * 100)}% right, ${w.finals.changed} changed their mind`);
   assert.ok(w.bestGift.length >= 1);
   const best = w.bestGift[0];
   console.log('Best gift:', people.find((p) => p.id === best.giver).name, '->', people.find((p) => p.id === best.recipient).name, best.avg + '/10 from', best.count);

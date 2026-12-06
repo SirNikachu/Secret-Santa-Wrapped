@@ -117,7 +117,7 @@ function leaderboardHtml(rows, nonSubmitters, eligibleLabel) {
         ${avatar(r.id, 56)}
         <div class="lb-name">${esc(SS.name(r.id))}${rows.filter((x) => x.rank === r.rank).length > 1 ? ' <span class="tie">tie</span>' : ''}${lockIcon(r)}</div>
         <div class="lb-bar"><span style="width:${(Math.max(0, r.points) / max) * 100}%"></span></div>
-        <div class="lb-sub">${r.correct}/${r.eligible} ✓</div>
+        <div class="lb-sub">${r.correct}/${r.eligible} ✓${r.finalRight || r.finalWrong ? ` · 🗳️${r.finalRight - r.finalWrong >= 0 ? '+' : '−'}${Math.abs(r.finalRight - r.finalWrong)}` : ''}</div>
         <div class="lb-score display">${r.points}<small> pts</small></div>
       </div>`
     )
@@ -189,6 +189,17 @@ function buildSlides(view) {
         ${w.locks.wins.length ? `<div class="lg rise" style="--d:.9s"><div class="lg-t">🎯 Sharpshooters +2</div>${faces(w.locks.wins, 96, 1)}</div>` : ''}
         ${w.locks.losses.length ? `<div class="lg rise" style="--d:1.2s"><div class="lg-t">💥 Busted −1</div>${faces(w.locks.losses, 96, 1.3)}</div>` : ''}
       </div>`);
+  }
+
+  if (w.finals) {
+    const f = w.finals;
+    const pct = Math.round(f.accuracy * 100);
+    add('finals', 'Final answers', `
+      ${kicker('🗳️ Final answers', 0.1)}
+      ${big(`${pct}<small>%</small>`, 0.3, 'mid')}
+      ${line(`of ${f.cast} final answers were right, after watching the gift get opened.`, 0.6)}
+      ${line(`${f.changed} changed their mind from their first guess${f.saves ? ` · ${f.saves} of those switches paid off` : ''}.`, 0.9, 'fine')}
+      ${f.closers.length ? `<div class="lock-groups"><div class="lg rise" style="--d:1.2s"><div class="lg-t">🎯 Best closer${f.closers.length > 1 ? 's' : ''} · +${f.closers[0].net} from final answers</div>${faces(f.closers.map((r) => r.id), 96, 1.4)}</div></div>` : ''}`);
   }
 
   if (w.masterDetective.length) {
@@ -315,7 +326,7 @@ function buildSlides(view) {
 
   add('board', 'Final leaderboard', `
     ${kicker('🏆 Final leaderboard', 0.1)}
-    ${leaderboardHtml(w.board, w.nonSubmitters, `Points = correct guesses (max ${w.maxScore}, your own gift never counts) + 1 for a lock that hit, −1 for a lock that missed`)}`, 'wide');
+    ${leaderboardHtml(w.board, w.nonSubmitters, `Points = correct guesses (max ${w.maxScore}, your own gift never counts) + 1 for a lock that hit, −1 for a lock that missed, ±1 for each final answer (🗳️)`)}`, 'wide');
 
   const pics = pickCollage(view.openings || []);
   if (pics.length) {

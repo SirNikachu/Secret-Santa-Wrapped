@@ -119,4 +119,20 @@ assert.deepStrictEqual(meA.myGiftRating, { recipient: 'B', avg: 9, count: 2, ran
 assert.deepStrictEqual(meA.receivedRating, { giver: 'B', avg: 9, count: 2 });
 assert.strictEqual(L.personal(state, 'E').myGiftRating, null, 'unrated gift');
 
+// Final answers (re-vote while the gift is opened): +1 right, -1 wrong, the Santa's own vote ignored.
+// Recipient B's Santa is A. Competitors are A and B (only they submitted).
+const before = L.scoreboard(state, state.revealed, key.giverOf);
+state.finals = { B: { A: 'C', B: 'A' }, D: { B: 'E' } }; // A is B's Santa (ignored); B: right on B, wrong on D
+const after = L.scoreboard(state, state.revealed, key.giverOf);
+const bA = after.find((r) => r.id === 'A');
+const bB = after.find((r) => r.id === 'B');
+assert.strictEqual(bA.finalRight + bA.finalWrong, 0, "Santa's own final answer ignored");
+assert.strictEqual(bB.finalRight, 1);
+assert.strictEqual(bB.finalWrong, 1);
+assert.strictEqual(bB.points, before.find((r) => r.id === 'B').points, '+1 and -1 cancel');
+const fsB = L.finalStats(state, 'B', key.giverOf);
+assert.deepStrictEqual([fsB.cast, fsB.correctCount, fsB.changed], [1, 1, 1], 'B first guessed C, switched to A and was right');
+assert.strictEqual(L.wrapped(state).finals.cast, 2);
+state.finals = {};
+
 console.log('logic tests passed ✔');

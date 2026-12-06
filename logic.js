@@ -125,6 +125,8 @@ function scoreboard(state, recipients, giverOf) {
     let eligible = 0;
     let lock = null;
     const lockR = state.locks ? state.locks[p] : null;
+    let finalRight = 0;
+    let finalWrong = 0;
     for (const r of recipients) {
       const g = giverOf[r];
       if (!g || g === p) continue;
@@ -132,10 +134,13 @@ function scoreboard(state, recipients, giverOf) {
       const hit = state.predictions[p][r] === g;
       if (hit) correct++;
       if (r === lockR) lock = hit ? 'win' : 'loss';
+      // Final answer (re-vote while the gift is opened): right = +1, wrong = -1, skipped = 0.
+      const fin = state.finals && state.finals[r] ? state.finals[r][p] : null;
+      if (fin) { if (fin === g) finalRight++; else finalWrong++; }
     }
     // Lock of the night: right = +1 bonus (2 points total), wrong = -1.
-    const points = correct + (lock === 'win' ? 1 : 0) - (lock === 'loss' ? 1 : 0);
-    return { id: p, correct, eligible, points, lock: lockR ? lock || 'pending' : null, lockOn: lockR || null };
+    const points = correct + (lock === 'win' ? 1 : 0) - (lock === 'loss' ? 1 : 0) + finalRight - finalWrong;
+    return { id: p, correct, eligible, points, finalRight, finalWrong, lock: lockR ? lock || 'pending' : null, lockOn: lockR || null };
   });
   return rankRows(rows, 'points');
 }
@@ -159,6 +164,28 @@ function pairStats(state, r, giverOf) {
   }
   const correctCount = g ? votes[g] || 0 : 0;
   return { recipient: r, giver: g, votes, voters, eligibleVoters, correctCount, share: eligibleVoters ? correctCount / eligibleVoters : 0 };
+}
+
+/**
+ * Final answers for one recipient (cast while the gift is being opened).
+ * Only competitors count, and the actual giver's vote (if any) is ignored.
+ * Also reports how many changed their mind from their starting guess.
+ */
+function finalStats(state, r, giverOf) {
+  const g = giverOf[r];
+  const votes = {};
+  let cast = 0;
+  let changed = 0;
+  const comps = competitors(state).filter((p) => p !== g);
+  const fin = (state.finals && state.finals[r]) || {};
+  for (const p of comps) {
+    const v = fin[p];
+    if (!v) continue;
+    cast++;
+    votes[v] = (votes[v] || 0) + 1;
+    if (state.predictions[p] && state.predictions[p][r] !== v) changed++;
+  }
+  return { recipient: r, votes, cast, eligible: comps.length, changed, correctCount: g ? votes[g] || 0 : 0 };
 }
 
 /** Split a complete giver->recipient mapping into gift loops. */
@@ -267,7 +294,26 @@ function wrapped(state) {
   // Gift ratings (stars from phones after each reveal).
   const ratings = giftRatings(state, giverOf);
 
+  // Final answers (re-votes while each gift was opened).
+  const finRows = board.map((r) => ({ id: r.id, net: r.finalRight - r.finalWrong, right: r.finalRight, cast: r.finalRight + r.finalWrong }));
+  const finCast = finRows.reduce((s, r) => s + r.cast, 0);
+  const finRight = finRows.reduce((s, r) => s + r.right, 0);
+  let finChanged = 0;
+  let finSaves = 0; // changed their mind AND the final answer was right
+  for (const r of revealed) {
+    const fs = finalStats(state, r, giverOf);
+    finChanged += fs.changed;
+    for (const p of competitors(state)) {
+      const v = state.finals && state.finals[r] ? state.finals[r][p] : null;
+      if (v && p !== giverOf[r] && v === giverOf[r] && state.predictions[p][r] !== v) finSaves++;
+    }
+  }
+  const finals = finCast
+    ? { cast: finCast, right: finRight, accuracy: finRight / finCast, changed: finChanged, saves: finSaves, closers: pickMax(finRows.filter((r) => r.cast), 'net').filter((r) => r.net > 0) }
+    : null;
+
   return {
+    finals,
     revealedCount: revealed.length,
     total: state.participants.length,
     maxScore: Math.max(0, revealed.length - 1),
@@ -327,6 +373,8 @@ function personal(state, p) {
     superlativesWon: w.superlatives.filter((s) => s.winners.some((x) => x.id === p)).map((s) => s.text),
     correct: row ? row.correct : 0,
     eligible: row ? row.eligible : 0,
+    finalRight: row ? row.finalRight : 0,
+    finalWrong: row ? row.finalWrong : 0,
     rank: row ? row.rank : null,
     players: w.board.length,
     guesses,
@@ -476,6 +524,7 @@ module.exports = {
   competitors,
   scoreboard,
   pairStats,
+  finalStats,
   cycles,
   wrapped,
   personal,

@@ -24,7 +24,8 @@ function render(s) {
     if (s.tvMode === 'ratings') return ratingsBoard(s);
     if (s.tvMode === 'leaderboard' || !s.current) return leaderboard(s);
     const c = s.current;
-    if (c.stage === 'question') return show(`q:${c.recipient}`, () => questionScene(s), () => SS.sound.drumroll(2.4));
+    if (c.stage === 'question') return show(`q:${c.recipient}`, () => questionScene(s), () => SS.sound.drumroll(2.4), () => updateFinalLive(s));
+    if (c.stage === 'closed') return show(`c:${c.recipient}`, () => closedScene(s), () => SS.sound.chime());
     return show(`a:${c.recipient}:${c.giver}`, () => answerScene(s), () => {
       SS.sound.chime();
       setTimeout(() => confetti(260), 1000);
@@ -116,10 +117,11 @@ function lockedScene(s) {
 }
 
 // ---------- reveal ----------
-function voteBars(s, highlight) {
+function voteBars(s, highlight, votes) {
   const c = s.current;
-  const entries = Object.entries(c.votes).sort((a, b) => b[1] - a[1]);
-  if (highlight && !c.votes[highlight]) entries.push([highlight, 0]);
+  votes = votes || c.votes;
+  const entries = Object.entries(votes).sort((a, b) => b[1] - a[1]);
+  if (highlight && !votes[highlight]) entries.push([highlight, 0]);
   const max = Math.max(1, ...entries.map((e) => e[1]));
   if (!entries.length) return '<div class="line">No guesses on record for this one.</div>';
   return entries
@@ -175,10 +177,50 @@ function questionScene(s) {
         ${c.lockCount ? `<div class="lock-chip pop" style="--d:1.6s">🔒 ${c.lockCount} ${c.lockCount === 1 ? 'person' : 'people'} bet their lock on this one</div>` : ''}
         ${voteBars(s)}
         <div class="fine rise" style="--d:1.4s">${c.eligibleVoters} eligible guesses · the real Santa's own vote doesn't count</div>
+        <div class="final-live rise" id="final-live" style="--d:1.8s">${finalLiveHtml(s)}</div>
       </div>
     </div>
     <div class="strip" id="strip">${strip(s)}</div>
   </div>`;
+}
+
+// While the gift is opened, phones cast a final answer (+1 right / −1 wrong). Only the count shows.
+function finalLiveHtml(s) {
+  const c = s.current;
+  return `<b>🎁 ${esc(SS.name(c.recipient))} is opening the gift…</b><br>🗳️ Final answers on your phones: <span class="fl-n">${c.finalCast || 0}/${c.finalEligible || 0}</span> in<div class="fl-rule">+1 if right · −1 if wrong · skip for 0</div>`;
+}
+function updateFinalLive(s) {
+  const el = document.getElementById('final-live');
+  if (el) el.innerHTML = finalLiveHtml(s);
+}
+
+// Voting closed: final answers next to the first guesses, right before the reveal.
+function closedScene(s) {
+  const c = s.current;
+  const n = s.revealed.length + 1;
+  const changed = c.finalChanged || 0;
+  return `<div class="scene reveal-q">${shapes(n * 7 + 3, ['#ff7ac6', '#3dffc5', '#ffcc33'], 5)}
+    <div class="rv">
+      <div class="rv-left">
+        <div class="kicker rise">Gift ${n} of ${s.participants.length} · voting closed</div>
+        <div class="pop" style="--d:.2s">${avatar(c.recipient, 300)}</div>
+        <div class="display rise" style="--d:.4s">Final answers are in!</div>
+        ${giftHtml('shake')}
+      </div>
+      <div class="votes">
+        <h3 class="rise" style="--d:.3s">🗳️ Final answers · ${c.finalCast || 0} votes</h3>
+        ${c.finalCast ? voteBars(s, null, c.finalVotes) : '<div class="line">Nobody risked a final answer on this one. 😅</div>'}
+        <div class="fine rise" style="--d:1.2s">${changed ? `${changed} ${changed === 1 ? 'person' : 'people'} changed their mind after the gift was opened · ` : ''}+1 if right · −1 if wrong</div>
+        <h3 class="rise first-h" style="--d:1.4s">First guesses</h3>
+        <div class="first-mini rise" style="--d:1.5s">${firstMini(s)}</div>
+      </div>
+    </div>
+    <div class="strip" id="strip">${strip(s)}</div>
+  </div>`;
+}
+function firstMini(s) {
+  const e = Object.entries(s.current.votes).sort((a, b) => b[1] - a[1]).slice(0, 6);
+  return e.length ? e.map(([g, n]) => `<span class="fm">${avatar(g, 44)}<b>${n}</b></span>`).join('') : '<span class="muted">none</span>';
 }
 
 function answerScene(s) {
@@ -200,9 +242,10 @@ function answerScene(s) {
       <div class="votes">
         <div class="display rise" style="--d:1.4s;font-size:4.2vw">${verdict}</div>
         ${right.length ? `<div class="right-voters rise" style="--d:1.7s">${right.map((id) => avatar(id, 60)).join('')}</div>` : ''}
+        ${c.finalCast ? `<div class="final-res rise" style="--d:1.9s">🗳️ Final answers: <b>${c.finalCorrect} of ${c.finalCast}</b> got it right</div>` : ''}
         ${calloutsHtml(c.callouts || [])}
         <div style="height:2vh"></div>
-        ${voteBars(s, c.giver)}
+        ${voteBars(s, c.giver, c.finalCast ? c.finalVotes : null)}
       </div>
     </div>
     <div class="strip" id="strip">${strip(s)}</div>

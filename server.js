@@ -41,7 +41,7 @@ function freshGame(participants) {
     submitted: {}, // playerId -> ISO time
     overrides: {}, // recipientId -> giverId  (host-entered / corrected real pairs)
     revealed: [], // recipientIds in reveal order
-    current: null, // { recipientId, stage: 'question' | 'revealed' }
+    current: null, // { recipientId, stage: 'question' (final answers open) | 'closed' | 'revealed' }
     tvMode: 'auto', // auto | leaderboard
     finaleSlide: 0,
     settings: { showElf: true },
@@ -51,6 +51,7 @@ function freshGame(participants) {
     superlatives: DEFAULT_SUPERLATIVES.map((text) => ({ id: newId(), text })),
     supVotes: {}, // playerId -> { promptId: personId }
     ratings: {}, // recipientId -> { raterId: 1..10 }  gift stars; only averages are ever shown
+    finals: {}, // recipientId -> { playerId: suspectedGiverId }  final answers cast while that gift is opened (+1 / -1)
     openings: [], // [{ id, recipient, by, url, at }]  gift-opening photos, public once that gift is revealed
   };
 }
@@ -68,6 +69,7 @@ state.locks ||= {};
 state.supVotes ||= {};
 state.openings ||= [];
 state.ratings ||= {};
+state.finals ||= {};
 state.superlatives ||= DEFAULT_SUPERLATIVES.map((text) => ({ id: newId(), text }));
 
 let saveTimer = null;
@@ -231,6 +233,15 @@ function publicView() {
       correctCount: isRevealed ? ps.correctCount : null,
       correctVoters: isRevealed ? ps.voters[ps.giver] || [] : null,
     };
+    // Final answers: only a count while voting is open, so nobody can copy the crowd.
+    const fs2 = L.finalStats(state, r, key.giverOf);
+    Object.assign(view.current, {
+      finalCast: fs2.cast,
+      finalEligible: fs2.eligible,
+      finalVotes: state.current.stage === 'question' ? null : fs2.votes,
+      finalChanged: state.current.stage === 'question' ? null : fs2.changed,
+      finalCorrect: isRevealed ? fs2.correctCount : null,
+    });
   }
   if (state.phase === 'finale') view.wrapped = L.wrapped(state);
   return view;
@@ -277,6 +288,9 @@ function playerView(playerId) {
     lock: state.locks[me.id] || null,
     supVotes: state.supVotes[me.id] || {},
     ratings: Object.fromEntries(Object.entries(state.ratings).filter(([, v]) => v[me.id]).map(([r, v]) => [r, v[me.id]])),
+    finals: Object.fromEntries(Object.entries(state.finals).filter(([, v]) => v[me.id]).map(([r, v]) => [r, v[me.id]])),
+    // Whether my vote is allowed on the gift being opened right now (false for its Santa).
+    canFinal: !!(state.current && state.current.stage === 'question' && L.competitors(state).includes(me.id) && L.answerKey(state).giverOf[state.current.recipientId] !== me.id && state.reports[me.id] !== state.current.recipientId),
     personal: state.phase === 'finale' || state.phase === 'reveal' ? L.personal(state, me.id) : null,
   };
   return view;
@@ -521,6 +535,28 @@ io.on('connection', (socket) => {
     commit(null);
   });
 
+  // Final answer for the gift being opened right now: +1 if right, -1 if wrong, null skips (0).
+  socket.on('player:final', ({ recipientId, giverId } = {}, cb) => {
+    const me = player();
+    if (!me) return reply(cb, 'Pick your name first.');
+    const cur = state.current;
+    if (state.phase !== 'reveal' || !cur || cur.recipientId !== recipientId) return reply(cb, "That gift isn't being opened right now.");
+    if (cur.stage !== 'question') return reply(cb, 'Voting is closed for this gift.');
+    if (!L.competitors(state).includes(me.id)) return reply(cb, "Only players who submitted guesses can vote. You're spectating this time.");
+    if (L.answerKey(state).giverOf[recipientId] === me.id || state.reports[me.id] === recipientId) return reply(cb, "It's your gift! No voting on this one. 😇");
+    const forGift = (state.finals[recipientId] ||= {});
+    if (!giverId) {
+      delete forGift[me.id];
+    } else {
+      if (!state.participants.some((p) => p.id === giverId)) return reply(cb, 'Unknown person.');
+      if (giverId === recipientId) return reply(cb, "Nobody is their own Santa.");
+      if (giverId === me.id) return reply(cb, "If it were you, you'd know! Pick someone else.");
+      forGift[me.id] = giverId;
+    }
+    reply(cb);
+    commit(null);
+  });
+
   // Gift-opening photo: any player or the host can snap a revealed gift being opened.
   socket.on('photo:opening', ({ recipientId, dataUrl } = {}, cb) => {
     const me = player();
@@ -712,6 +748,21 @@ io.on('connection', (socket) => {
     return null;
   }
 
+  // Close the final-answer vote and show the results on the TV (right before the reveal).
+  hostOnly('host:closeVotes', () => {
+    if (state.phase !== 'reveal' || !state.current) return 'Pick who to reveal first.';
+    if (state.current.stage !== 'question') return 'Voting is already closed.';
+    state.current.stage = 'closed';
+    const n = Object.keys(state.finals[state.current.recipientId] || {}).length;
+    commit('close-votes', `Final answers closed for ${nameOf(state.current.recipientId)} (${n} in)`);
+  });
+
+  hostOnly('host:reopenVotes', () => {
+    if (state.phase !== 'reveal' || !state.current || state.current.stage !== 'closed') return 'Nothing to reopen.';
+    state.current.stage = 'question';
+    commit('reopen-votes', `Final answers reopened for ${nameOf(state.current.recipientId)}`);
+  });
+
   hostOnly('host:reveal', ({ giverId }) => {
     if (state.phase !== 'reveal' || !state.current) return 'Pick who to reveal first.';
     const r = state.current.recipientId;
@@ -873,6 +924,14 @@ function resultsCsv() {
   }
   for (const g of L.giftRatings(state, revealedKey)) {
     lines.push(['gift_rating', nameOf(g.giver), nameOf(g.recipient), `#${g.rank}`, `${g.avg} / 10`, '', g.count, '', ''].map(csvCell).join(','));
+  }
+  // Final answers (re-votes while the gift was opened): +1 right, -1 wrong.
+  for (const r of state.revealed) {
+    for (const [pid, g] of Object.entries(state.finals[r] || {})) {
+      const actual = key.giverOf[r];
+      if (!L.competitors(state).includes(pid) || pid === actual) continue;
+      lines.push(['final_answer', nameOf(pid), nameOf(r), nameOf(g), nameOf(actual), true, g === actual, true, g === actual ? '+1' : '-1'].map(csvCell).join(','));
+    }
   }
   for (const sp of L.superlativeResults(state)) {
     lines.push(['superlative', '', sp.text, sp.winners.map((w) => nameOf(w.id)).join(' & '), `${sp.winners[0].count} of ${sp.total} votes`, '', '', '', ''].map(csvCell).join(','));

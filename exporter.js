@@ -151,7 +151,7 @@ function createExporter(o) {
         set({ note: `Rendering slide ${i + 1} of ${keys.length}…` });
         if (i) await tv.go(`${base}/tv?render=1&slide=${i}`, 1200);
         await tv.waitFor("window.SS && SS.state && document.querySelector('.slide')");
-        await sleep(4200); // let the entrance animations finish
+        await sleep(5200); // let the entrance animations finish
         await tv.shot(path.join(slidesDir, `${pad(i + 1)} ${keys[i]}.png`));
         files++;
       }

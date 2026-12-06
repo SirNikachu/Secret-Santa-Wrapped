@@ -53,7 +53,16 @@ public link like `https://some-random-words.trycloudflare.com`. Phones can join 
    The host can remove any clue that gives too much away, and edit the superlative questions, from the host page.
 5. The host taps **🔒 Lock predictions**. Anyone who hasn't submitted spectates.
 6. **Start the reveal.** For each gift: tap a person (or 🎲 Random). The TV asks *"Who is Dana's Secret Santa?"*
-   and shows how the group voted. Then tap **🥁 Reveal!** The TV unwraps the answer and updates the leaderboard.
+   and shows how the group voted.
+   1. **🗳️ Final answers:** that person opens their gift now. Everyone who submitted guesses gets a
+      **Final answer** picker on their phone (their first guess is marked). Right = **+1**, wrong = **−1**,
+      skip = 0, on top of the normal points. The gift's Santa can't vote on it. The TV only shows how many have
+      voted (e.g. "6/10 in"), so nobody can copy the crowd.
+   2. The host taps **🗳️ Close voting & show on TV**. The TV shows the final answers next to the first guesses,
+      and how many changed their mind. (**Reopen voting** if someone was late.)
+   3. Tap **🥁 Reveal!** The TV unwraps the answer, shows how many final answers were right, and updates the
+      leaderboard. (**Skip the vote and reveal** is there if you want to go straight to the answer.)
+
    Use **TV shows → Leaderboard** any time.
    - Phones get a row of **live reaction** emojis (😱 🎯 🤡 🔥 …) that float up on the TV with the sender's face.
    - After each reveal the TV calls out **lock hits/busts, hot streaks (3+ in a row), broken streaks and big climbs**.
@@ -114,6 +123,8 @@ whole draw, and the host only has to press Reveal.
 - Your own gift is filled in for you and **never scores**. Max correct = N − 1 (11 in a 12-person game).
 - **Lock of the night:** each player may star one guess (not their own gift). Right = 1 bonus point
   (2 for that guess), wrong = −1. Points = correct guesses ± lock. Leaderboards rank by points.
+- **Final answers:** +1 if right, −1 if wrong, 0 if skipped, for each gift (not your own). Points = correct
+  guesses ± lock ± final answers.
 - Locks and superlative votes stay private until the finale; the TV only shows how many people locked a pair.
 - Guessing who *your* Santa is counts normally.
 - The live leaderboard only counts revealed pairs. Ties share a rank (1, 1, 1, 4…).
@@ -122,7 +133,8 @@ whole draw, and the host only has to press Reveal.
 
 ## Wrapped slides
 
-Intro → total guesses → group accuracy → 🔒 Locks of the night → 🔎 Master Detective → 🔥 Hottest streak →
+Intro → total guesses → group accuracy → 🔒 Locks of the night → 🗳️ Final answers (accuracy, mind-changers,
+best closers) → 🔎 Master Detective → 🔥 Hottest streak →
 🕵️ Usual Suspect → 🐝 Christmas Hive Mind → 🕶️ Secret Agent → 🌀 Plot Twist → ❌ Most common wrong guess
 (when different from Plot Twist) → 🧝 Delusional Elf (host can switch it off) → 🏆 Superlatives →
 🧠 Detective personalities → 🔥 heatmap → 🎄 gift network → 🎁 Gift of the Year (best-rated gift) →

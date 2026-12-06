@@ -142,18 +142,26 @@ function reveal(s) {
   let now = '';
   if (!cur) {
     now = `<div class="now"><div class="display">Pick who's next 👇</div><p class="muted">The TV will ask "Who is ___'s Santa?" and show how the group voted.</p></div>`;
-  } else if (cur.stage === 'question') {
+  } else if (cur.stage === 'question' || cur.stage === 'closed') {
     const unknown = s.host.currentGiverKnown === false || needGiver;
+    const open = cur.stage === 'question';
+    const revealUi = unknown
+      ? `<div class="warnbox" style="text-align:left">The answer key doesn't know this one. When the gift is opened, tap the real Santa:</div>
+         <div class="grid4" style="margin-top:12px">${s.participants.filter((p) => p.id !== cur.recipient && !s.revealed.some((r) => r.giver === p.id)).map((p) => `<button class="tile" data-giver="${p.id}">${avatar(p, 48)}${esc(p.name)}</button>`).join('')}</div>`
+      : `<button class="btn ${open ? 'ghost' : 'gold'} big" id="reveal-btn" style="margin-top:10px">${open ? 'Skip the vote and reveal' : '🥁 Reveal!'}</button>`;
     now = `<div class="now">${avatar(cur.recipient, 84)}<div class="display">Who is ${esc(SS.name(cur.recipient))}'s Santa?</div>
-      ${unknown
-        ? `<div class="warnbox" style="text-align:left">The answer key doesn't know this one. When the gift is opened, tap the real Santa:</div>
-           <div class="grid4" style="margin-top:12px">${s.participants.filter((p) => p.id !== cur.recipient && !s.revealed.some((r) => r.giver === p.id)).map((p) => `<button class="tile" data-giver="${p.id}">${avatar(p, 48)}${esc(p.name)}</button>`).join('')}</div>`
-        : `<button class="btn gold big" id="reveal-btn">🥁 Reveal!</button>`}
+      ${open
+        ? `<p style="font-weight:800">🎁 ${esc(SS.name(cur.recipient))} opens the gift now. Everyone casts a final answer on their phone (+1 right, −1 wrong).</p>
+           <div class="stats"><div class="stat"><b>${cur.finalCast}/${cur.finalEligible}</b><span>final answers in</span></div></div>
+           <button class="btn mint big" id="close-votes" style="margin-top:12px">🗳️ Close voting & show on TV</button>`
+        : `<p style="font-weight:800">🗳️ Voting closed: ${cur.finalCast} final answers are on the TV.</p>
+           <button class="btn ghost small" id="reopen-votes">Reopen voting</button>`}
+      ${open && unknown ? '' : revealUi}
     </div>`;
   } else {
     now = `<div class="now"><div class="row" style="justify-content:center">${avatar(cur.giver, 72)}<div class="display">→</div>${avatar(cur.recipient, 72)}</div>
       <div class="display">${esc(SS.name(cur.giver))} → ${esc(SS.name(cur.recipient))}</div>
-      <p class="muted">${cur.correctCount} of ${cur.eligibleVoters} guessed it.</p>
+      <p class="muted">${cur.correctCount} of ${cur.eligibleVoters} guessed it${cur.finalCast ? ` · final answers: ${cur.finalCorrect} of ${cur.finalCast} right` : ''}.</p>
       <button class="btn ghost big" data-snap="${cur.recipient}">📸 Snap ${esc(SS.name(cur.recipient))} opening it</button></div>`;
   }
   const unrevealed = s.host.unrevealed;
@@ -271,6 +279,8 @@ function bind(s) {
   on('start-reveal', () => act('host:startReveal'));
   on('random', () => { needGiver = false; act('host:next', { random: true }); });
   app.querySelectorAll('[data-next]').forEach((b) => (b.onclick = () => { needGiver = false; act('host:next', { recipientId: b.dataset.next }); }));
+  on('close-votes', () => act('host:closeVotes'));
+  on('reopen-votes', () => act('host:reopenVotes'));
   on('reveal-btn', async () => {
     const r = await act('host:reveal', {});
     if (r.error === 'NEED_GIVER') { needGiver = true; render(SS.state); }
