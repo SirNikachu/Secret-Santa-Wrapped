@@ -45,6 +45,20 @@ function derangement(ids) {
   const hs = last(host);
   assert.ok((await call(host, 'hello', { role: 'host', pin: PIN })).ok, 'host login');
   let state = await hs;
+  const fresh = async () => { const p = last(host); await call(host, 'hello', { role: 'host', pin: PIN }); return p; };
+  if (state.participants.length < 3) {
+    // New games start empty: the host adds everyone (several names at once).
+    assert.strictEqual((await call(host, 'host:lock')).ok, false, 'cannot lock with no players');
+    const r = await call(host, 'host:participant:add', { name: 'Alex, Sam, Priya, Jordan, Taylor, Morgan, Casey, Riley, Jamie, Avery, Quinn, Drew' });
+    assert.ok(r.ok, r.error);
+    assert.strictEqual((await call(host, 'host:participant:add', { name: 'alex' })).ok, false, 'duplicate name rejected');
+    state = await fresh();
+    assert.strictEqual(state.participants.length, 12, 'bulk add');
+    assert.ok((await call(host, 'host:participant:host', { id: state.participants[0].id })).ok);
+    state = await fresh();
+    assert.ok(state.participants[0].isHost && !state.participants[1].isHost, 'host label');
+    console.log('✔ roster: bulk add, duplicate rejected, host label');
+  }
   const people = state.participants;
   const allIds = people.map((p) => p.id);
   const humans = people.filter((p) => HUMANS.includes(p.name.toLowerCase()));
@@ -185,7 +199,8 @@ function derangement(ids) {
     const rr = await call(ph, 'photo:opening', { recipientId: capR, dataUrl: testPhoto(20 + k) });
     if (rr.ok) sent++;
     else assert.ok(/still sending/.test(rr.error), rr.error);
-    if (k > 30) throw new Error('could not reach photo cap');
+    if (!rr.ok) await wait(400); // that phone sent one a moment ago; try the next
+    if (k > 60) throw new Error('could not reach photo cap');
   }
   const over = await call(host, 'photo:opening', { recipientId: capR, dataUrl: testPhoto(30) });
   assert.strictEqual(over.ok, false, 'max 4 photos per gift');
@@ -243,6 +258,32 @@ function derangement(ids) {
     const locked = await call(bad, 'hello', { role: 'host', pin: PIN });
     assert.ok(!locked.ok && /Too many/.test(locked.error), 'PIN lockout after 5 wrong tries');
     console.log('PIN lockout OK');
+  }
+  // Auto-export: the server saves photos + rendered slides a few seconds into the finale.
+  if (process.argv.includes('--export')) {
+    const fs = require('fs');
+    const path = require('path');
+    let ex = {};
+    for (let t = 0; t < 600 && !(ex.at || ex.error); t++) { await wait(1000); ex = (await fresh()).host.export || {}; }
+    assert.ok(ex.at && !ex.error, 'export finished: ' + (ex.error || 'timed out'));
+    const after0 = await fresh();
+    const count = (d) => (fs.existsSync(path.join(ex.dir, d)) ? fs.readdirSync(path.join(ex.dir, d)).length : 0);
+    assert.ok(count('1 Gift openings') >= 10, 'opening photos exported');
+    assert.ok(count('3 Wrapped slides (TV)') >= 10, 'slides rendered');
+    assert.strictEqual(count('4 Personal Wrapped (phones)'), ids.length, 'one story folder per bot');
+    const spectators = (after0.leaderboard.nonSubmitters || []).filter((id) => ids.includes(id)).length;
+    assert.strictEqual(count('5 Scorecards'), ids.length - spectators, 'one scorecard per competing bot');
+    const after = await fresh();
+    assert.strictEqual(after.finaleSlide, 0, 'export never moved the real TV');
+    console.log(`Export OK: ${ex.files} files in ${ex.dir}`);
+  }
+  // New group: everyone removed, old game archived.
+  if (process.argv.includes('--new-group')) {
+    assert.ok((await call(host, 'host:reset', { confirm: 'RESET', newGroup: true })).ok);
+    const s3 = await fresh();
+    assert.strictEqual(s3.participants.length, 0, 'new group starts empty');
+    assert.strictEqual(s3.phase, 'lobby');
+    console.log('New group OK');
   }
   await wait(200);
   process.exit(0);

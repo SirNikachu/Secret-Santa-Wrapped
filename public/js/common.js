@@ -20,6 +20,29 @@ SS.socket.on('state', (s) => {
   for (const fn of SS.listeners) fn(s);
 });
 
+/**
+ * Wrap a render function so it waits while someone is typing in a text box inside `root`.
+ * Re-rendering replaces the box, which on phones closes the keyboard and drops letters still
+ * being composed (autocorrect), so typing a clue became impossible while others were active.
+ * The latest state is drawn ~0.3s after the box loses focus (after any button tap has run).
+ */
+SS.notWhileTyping = function (root, render) {
+  let waiting = false;
+  const typing = () => {
+    const a = document.activeElement;
+    if (!a || !root.contains(a)) return false;
+    return a.tagName === 'TEXTAREA' || (a.tagName === 'INPUT' && /^(text|search|email|tel|url|)$/i.test(a.type || ''));
+  };
+  root.addEventListener('focusout', () => setTimeout(() => {
+    if (waiting && !typing()) { waiting = false; render(SS.state); }
+  }, 300));
+  return (s) => {
+    if (typing()) { waiting = true; return; }
+    waiting = false;
+    render(s);
+  };
+};
+
 // Connection pill
 (function () {
   const pill = document.createElement('div');

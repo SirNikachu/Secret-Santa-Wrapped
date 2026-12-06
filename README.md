@@ -10,11 +10,11 @@ anywhere (mobile data, another house) with `npm run party`. No accounts, nothing
 |---|---|---|
 | 📺 TV | the laptop (fullscreen) | `http://localhost:3000/tv` |
 | 📱 Players | everyone's phone (scan QR on TV) | `http://<laptop-ip>:3000/play` |
-| 🎛️ Host | Ben's phone | `http://<laptop-ip>:3000/host` + PIN |
+| 🎛️ Host | Host's phone | `http://<laptop-ip>:3000/host` + PIN |
 
 ## Setup (once)
 
-1. Install Node.js 18+ (already on this laptop).
+1. Install Node.js 22+ (already on this laptop). Older versions run the game but can't render the Wrapped slides.
 2. In this folder: `npm install`
 
 ## Guests not on the Wi-Fi? `npm run party`
@@ -24,13 +24,13 @@ public link like `https://some-random-words.trycloudflare.com`. Phones can join 
 
 - Needs `cloudflared` once: `winget install --id Cloudflare.cloudflared` (already installed on this laptop).
 - The link prints in the window after a few seconds, and the **TV's QR code switches to it by itself**.
-  Ben's host page and the TV can use either link.
+  The host page and the TV can use either link.
 - The link is **new every time** the server restarts, so start it once and leave it running. If the laptop loses
   internet, the tunnel drops and the QR goes back to the Wi-Fi link; restart to get a new internet link.
 - Anyone with the link can open the game, so:
   - use a longer host PIN: `$env:HOST_PIN="tinsel-2026"; npm run party`. After 5 wrong PINs from one device, that device is locked
     out for 5 minutes.
-  - have everyone tap their name early. A claimed name is tied to that phone, and only Ben can release it.
+  - have everyone tap their name early. A claimed name is tied to that phone, and only the host can release it.
 
 ## Party day
 
@@ -40,8 +40,8 @@ public link like `https://some-random-words.trycloudflare.com`. Phones can join 
    - Want a fixed PIN? `$env:HOST_PIN="2512"; npm start`
 2. Open `http://localhost:3000/tv` on the laptop, then click **⛶ Fullscreen** (top right, appears on mouse move).
    Sound effects are off by default; click **🔇 Sound off** to turn them on.
-3. Ben opens the host link on his phone and enters the PIN. **Tap each face to add a photo** (it's cropped automatically).
-   The 12 names are preloaded; add/rename/remove from the ⋯ menu.
+3. The host opens the host link on their phone and enters the PIN. **Add everyone** in the Players box: type names separated by commas (`Alex, Sam, Priya`) and tap Add. Then **tap each face to add a photo** (it's cropped automatically).
+   Rename or remove people from each person's ⋯ menu. If the host is playing too, pick **Mark as host (me)** on their name.
 4. Everyone scans the QR code on the TV and then:
    1. taps their own name
    2. **"Who did you draw?"** (secret, and it becomes the answer key)
@@ -50,8 +50,8 @@ public link like `https://some-random-words.trycloudflare.com`. Phones can join 
    4. guesses everyone else's Santa, picks one **🔒 lock of the night**, and votes on the **🏆 superlatives**
    5. taps **Submit**. They can keep editing until the lock.
 
-   Ben can remove any clue that gives too much away, and edit the superlative questions, from the host page.
-5. Ben taps **🔒 Lock predictions**. Anyone who hasn't submitted spectates.
+   The host can remove any clue that gives too much away, and edit the superlative questions, from the host page.
+5. The host taps **🔒 Lock predictions**. Anyone who hasn't submitted spectates.
 6. **Start the reveal.** For each gift: tap a person (or 🎲 Random). The TV asks *"Who is Dana's Secret Santa?"*
    and shows how the group voted. Then tap **🥁 Reveal!** The TV unwraps the answer and updates the leaderboard.
    Use **TV shows → Leaderboard** any time.
@@ -62,24 +62,45 @@ public link like `https://some-random-words.trycloudflare.com`. Phones can join 
      the Santa's name, and **TV shows → ⭐ Gifts** switches the TV to a live "Best gifts so far" leaderboard. Missed one?
      **Earlier gifts: rate & add photos** on the phone lists every revealed gift. Ratings close when the finale starts.
      Only averages are ever shown, never who gave which score.
-   - **📸 Gift photos:** once a gift is revealed, anyone's phone (and Ben's) shows **Snap ___ opening it**. The photo
+   - **📸 Gift photos:** once a gift is revealed, anyone's phone (and the host's) shows **Snap ___ opening it**. The photo
      pops onto the TV as a polaroid, and the finale gets a **📸 The unwrapping** collage. Late photos can be added
-     from **Add a photo of another gift**. Up to 4 photos per gift; Ben can remove any from the host page.
+     from **Add a photo of another gift**. Up to 4 photos per gift; the host can remove any from the host page.
      The person opening the gift also gets their photo in their personal Wrapped.
 7. **✨ Start Secret Santa Wrapped**, then press **Next ▶** on the host phone to step through the slides.
    At the same time, everyone's phone plays their own personal Wrapped story: score, rank, lock result,
    **detective personality**, their Santa, how their gift was rated (and its rank), how the gift they got was rated,
    superlatives they won, and a scorecard with **📸 Save as image**
    (shares or downloads a 1080×1920 PNG).
-8. **⬇️ Export CSV** from the host page (available in the finale) for a backup of every prediction, clue and result.
+8. **💾 Everything is saved automatically.** A few seconds after the finale starts, the laptop saves one folder,
+   `exports/<event name> (<date>)/`, containing:
+   - `1 Gift openings/`: every gift photo, named like `03 Sam opening (gift from Alex) - 1.jpg`
+   - `2 Profile pics/`
+   - `3 Wrapped slides (TV)/`: every finale slide as a 1920×1080 PNG
+   - `4 Personal Wrapped (phones)/<name>/`: each player's phone story, card by card
+   - `5 Scorecards/`: each player's 1080×1920 scorecard
+   - `results.csv`: every prediction, clue, rating and result
+
+   The host page shows progress and the folder path. **💾 Save everything again** re-saves after changes
+   (for example, after removing a photo). Rendering happens in the background and never moves the real TV.
+   It uses Google Chrome or Microsoft Edge if one is installed; without either, only the photos and CSV are saved.
+   Set `EXPORT_DIR` to save somewhere else, or `AUTO_EXPORT=0` to only save when the button is pressed.
+   **⬇️ Export CSV** on the host page still downloads the CSV to the host phone.
+
+## New group of friends
+
+Host page → Danger zone → **Start fresh with a new group…** removes everyone and starts an empty game. Nothing
+is deleted: the old game and its photos move to `data/archive/`. The PIN and the `exports/` folder are kept.
+Then add the new names in the Players box.
+
+See [`gallery/2026`](gallery/2026) for what the finale looks like.
 
 ## How the answer key works
 
 Everyone tells the game who they drew, so once everyone has answered, the server already knows the
-whole draw, and Ben only has to press Reveal.
+whole draw, and the host only has to press Reveal.
 
-- Ben's host screen **never** shows the draw or anyone's guesses, only counts such as "Answer key: 12/12 known".
-  He can play without being spoiled.
+- The host screen **never** shows the draw or anyone's guesses, only counts such as "Answer key: 12/12 known".
+  The host can play without being spoiled.
 - If two people claim the same recipient (someone mis-tapped), the host sees a ⚠️ warning with no names.
   Ask everyone to re-check "Who did you draw?" before locking.
 - If a pairing is unknown at reveal time, the host is asked to tap the real Santa when the gift is opened.
@@ -90,7 +111,7 @@ whole draw, and Ben only has to press Reveal.
 
 - A prediction maps each recipient → suspected Santa. Nobody can be their own Santa, and each person can be
   guessed as only one Santa (validated on the phone and on the server).
-- Your own gift is filled in for you and **never scores**. Max correct = N − 1 = **11**.
+- Your own gift is filled in for you and **never scores**. Max correct = N − 1 (11 in a 12-person game).
 - **Lock of the night:** each player may star one guess (not their own gift). Right = 1 bonus point
   (2 for that guess), wrong = −1. Points = correct guesses ± lock. Leaderboards rank by points.
 - Locks and superlative votes stay private until the finale; the TV only shows how many people locked a pair.
@@ -121,7 +142,7 @@ $env:DATA_DIR="rehearsal"; $env:HOST_PIN="1234"; $env:PORT="3001"; npm start
 # in a second terminal: 12 fake phones play a full game
 node test/simulate.js http://localhost:3001 1234 finale
 # leave seats free for real phones (comma-separated) and stop in the lobby:
-node test/simulate.js http://localhost:3001 1234 lobby Nik,Sai,Ben
+node test/simulate.js http://localhost:3001 1234 lobby Alex,Sam
 ```
 
 Open `http://localhost:3001/tv` to watch. The `stopAt` argument (`lobby`, `locked`, `reveal`, `finale`)

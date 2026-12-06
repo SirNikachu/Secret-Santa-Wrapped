@@ -12,6 +12,7 @@ const express = require('express');
 const { Server } = require('socket.io');
 const QRCode = require('qrcode');
 const L = require('./logic');
+const { createExporter, findBrowser } = require('./exporter');
 
 const PORT = Number(process.env.PORT) || 3000;
 const DATA_DIR = process.env.DATA_DIR ? path.resolve(process.env.DATA_DIR) : path.join(__dirname, 'data');
@@ -21,20 +22,20 @@ fs.mkdirSync(PHOTO_DIR, { recursive: true });
 
 const DEFAULT_SUPERLATIVES = ['Most likely to regift', 'Worst at keeping a secret', 'Most likely to show up late to the gift exchange'];
 const REACTIONS = ['😱', '🎯', '🤡', '🔥', '😂', '👀', '🎉', '💀'];
-const DEFAULT_NAMES = ['Ben', 'Dana', 'Daniel', 'Eric', 'George', 'Jayden', 'Jenny', 'Jim', 'Nathan', 'Nik', 'Sai', 'Yusuf'];
+const MAX_PLAYERS = 40;
 
 const newId = () => crypto.randomBytes(5).toString('hex');
 const newToken = () => crypto.randomBytes(18).toString('hex');
+const defaultEventName = () => `Secret Santa Wrapped ${new Date().getFullYear()}`;
 
 function freshGame(participants) {
   return {
     version: 1,
-    eventName: 'Secret Santa Wrapped 2026',
+    eventName: defaultEventName(),
     hostPin: process.env.HOST_PIN || String(crypto.randomInt(1000, 10000)),
     phase: 'lobby', // lobby -> locked -> reveal -> finale
-    participants:
-      participants ||
-      DEFAULT_NAMES.map((name) => ({ id: newId(), name, photo: null, isHost: name === 'Ben', token: null })),
+    participants: participants || [], // the host adds everyone from the host page
+    finaleAt: null, // when the Wrapped finale first started (names the export folder)
     reports: {}, // playerId -> recipientId  ("who I drew"; private)
     predictions: {}, // playerId -> { recipientId: suspectedGiverId }  (private until reveal)
     submitted: {}, // playerId -> ISO time
@@ -143,7 +144,7 @@ function startTunnel() {
       const line = '-'.repeat(58);
       console.log(`\n${line}\n  🌐 Internet link is live (works on Wi-Fi AND mobile data)\n${line}`);
       console.log(`  Players join:       ${JOIN_URL}`);
-      console.log(`  Host (Ben's phone): ${BASE_URL}/host`);
+      console.log(`  Host phone:         ${BASE_URL}/host`);
       console.log(`  TV (this laptop):   http://localhost:${PORT}/tv   (its QR now shows the internet link)`);
       if (String(state.hostPin).length < 6) console.log(`  ⚠️  Host PIN ${state.hostPin} is short for a public link. Restart with a longer one:  $env:HOST_PIN="something-longer"; npm run party`);
       console.log(`  The link changes every time you restart. Give it ~10 seconds to start working.\n${line}\n`);
@@ -258,6 +259,7 @@ function hostView() {
     currentGiverKnown: state.current ? !!key.giverOf[state.current.recipientId] : null,
     audit: state.audit.slice(-40).reverse(),
     pinHint: true,
+    export: exportStatus,
   };
   return view;
 }
@@ -292,6 +294,34 @@ function savePhoto(dataUrl, prefix) {
 }
 
 const MAX_OPENINGS_PER_GIFT = 4;
+
+/** Move the current game (state file + photos) into data/archive/<time>/ so a new group starts clean. */
+function archiveGame() {
+  const stamp = new Date().toISOString().replace(/[:.]/g, '-').slice(0, 19);
+  const dir = path.join(DATA_DIR, 'archive', `${stamp} ${state.eventName}`.replace(/[<>:"/\\|?*]/g, ''));
+  fs.mkdirSync(dir, { recursive: true });
+  fs.writeFileSync(path.join(dir, 'game.json'), JSON.stringify(state, null, 2));
+  fs.renameSync(PHOTO_DIR, path.join(dir, 'photos'));
+  fs.mkdirSync(PHOTO_DIR, { recursive: true });
+  return dir;
+}
+
+// ---------- "save everything" export (photos + rendered Wrapped slides) ----------
+const NO_AUTO_EXPORT = process.env.AUTO_EXPORT === '0';
+const EXPORT_DIR =process.env.EXPORT_DIR ? path.resolve(process.env.EXPORT_DIR) : path.join(__dirname, 'exports');
+let exportStatus = { running: false, dir: null, files: 0, at: null, error: null, note: null };
+const exporter = createExporter({
+  getState: () => state,
+  localUrl: () => `http://127.0.0.1:${PORT}`,
+  photoDir: PHOTO_DIR,
+  outRoot: EXPORT_DIR,
+  logic: L,
+  csv: () => resultsCsv(),
+  onStatus: (st) => {
+    exportStatus = st;
+    for (const s of io.sockets.sockets.values()) if (s.data.role === 'host') emitTo(s);
+  },
+});
 
 // Host PIN brute-force guard (matters once the game is reachable from the internet).
 const pinFails = new Map(); // client address -> { n, until }
@@ -531,13 +561,32 @@ io.on('connection', (socket) => {
     commit('event', `Renamed event to ${state.eventName}`);
   });
 
+  // One name, or several separated by commas / new lines ("Alex, Sam, Priya").
   hostOnly('host:participant:add', ({ name }) => {
     if (state.phase !== 'lobby') return 'Can only add people before predictions lock.';
-    name = String(name || '').trim().slice(0, 30);
-    if (!name) return 'Name required.';
-    if (state.participants.some((p) => p.name.toLowerCase() === name.toLowerCase())) return 'That name is already in the game.';
-    state.participants.push({ id: newId(), name, photo: null, isHost: false, token: null });
-    commit('add', `Added ${name}`);
+    const names = String(name || '').split(/[,\n]/).map((n) => n.trim().slice(0, 30)).filter(Boolean);
+    if (!names.length) return 'Name required.';
+    const added = [];
+    const skipped = [];
+    for (const n of names) {
+      const taken = state.participants.some((p) => p.name.toLowerCase() === n.toLowerCase());
+      if (taken || state.participants.length >= MAX_PLAYERS) { skipped.push(n); continue; }
+      state.participants.push({ id: newId(), name: n, photo: null, isHost: false, token: null });
+      added.push(n);
+    }
+    if (!added.length) return names.length === 1 ? 'That name is already in the game.' : `Already in the game: ${skipped.join(', ')}`;
+    commit('add', `Added ${added.join(', ')}`);
+    if (skipped.length) return `Added ${added.length}. Skipped (already in the game or full): ${skipped.join(', ')}`;
+  });
+
+  // Mark who is running the host phone (just a label; they still play normally).
+  hostOnly('host:participant:host', ({ id }) => {
+    const p = state.participants.find((x) => x.id === id);
+    if (!p) return 'Unknown person.';
+    const on = !p.isHost;
+    for (const x of state.participants) x.isHost = false;
+    p.isHost = on;
+    commit('host-label', on ? `${p.name} is the host` : `${p.name} is no longer marked as host`);
   });
 
   hostOnly('host:participant:rename', ({ id, name }) => {
@@ -621,6 +670,7 @@ io.on('connection', (socket) => {
 
   hostOnly('host:lock', () => {
     if (state.phase !== 'lobby') return 'Already locked.';
+    if (state.participants.length < 3) return 'Add at least 3 people first.';
     state.phase = 'locked';
     // Drop incomplete drafts: only submitted predictions compete.
     for (const pid of Object.keys(state.predictions)) if (!state.submitted[pid]) delete state.predictions[pid];
@@ -708,7 +758,16 @@ io.on('connection', (socket) => {
     state.phase = 'finale';
     state.finaleSlide = 0;
     state.current = null;
+    state.finaleAt ||= new Date().toISOString();
     commit('finale', 'Wrapped finale started');
+    // Save everything to the exports folder automatically (runs in the background).
+    if (!NO_AUTO_EXPORT) setTimeout(() => exporter.run(), 3000);
+  });
+
+  // Re-save on demand (e.g. after removing a photo or renaming someone).
+  hostOnly('host:export', () => {
+    if (state.phase !== 'finale') return 'Saving unlocks in the Wrapped finale, so it can never spoil anything.';
+    exporter.run();
   });
 
   hostOnly('host:backToReveal', () => {
@@ -727,8 +786,21 @@ io.on('connection', (socket) => {
     commit('setting', `Delusional Elf award ${state.settings.showElf ? 'on' : 'off'}`);
   });
 
-  hostOnly('host:reset', ({ confirm }) => {
+  hostOnly('host:reset', ({ confirm, newGroup }) => {
     if (confirm !== 'RESET') return 'Type RESET to confirm.';
+    if (newGroup) {
+      // Brand-new group: archive this whole game (state + photos) and start with nobody.
+      const dir = archiveGame();
+      const pin = state.hostPin;
+      const v = state.version;
+      state = freshGame();
+      state.hostPin = pin;
+      state.version = v + 1;
+      audit('reset', `New group started (old game archived in ${path.relative(DATA_DIR, dir)})`);
+      for (const s of io.sockets.sockets.values()) s.data.playerId = null;
+      commit(null);
+      return;
+    }
     const people = state.participants.map((p) => ({ ...p, token: null }));
     const pin = state.hostPin;
     const name = state.eventName;
@@ -767,6 +839,12 @@ app.get('/export.csv', (req, res) => {
   const pinErr = pinCheck(clientAddr(req.headers, req.socket.remoteAddress), req.query.pin);
   if (pinErr) return res.status(403).send(pinErr);
   if (state.phase !== 'finale') return res.status(400).send('Export unlocks in the Wrapped finale, so it can never spoil an unrevealed pairing.');
+  res.setHeader('Content-Type', 'text/csv');
+  res.setHeader('Content-Disposition', 'attachment; filename="secret-santa-results.csv"');
+  res.send(resultsCsv());
+});
+
+function resultsCsv() {
   const key = L.answerKey(state);
   const lines = [];
   lines.push('section,predictor,recipient,suspected_giver,actual_giver,revealed,correct,eligible,lock');
@@ -800,18 +878,18 @@ app.get('/export.csv', (req, res) => {
     lines.push(['superlative', '', sp.text, sp.winners.map((w) => nameOf(w.id)).join(' & '), `${sp.winners[0].count} of ${sp.total} votes`, '', '', '', ''].map(csvCell).join(','));
   }
   for (const a of state.audit) lines.push(['audit', a.t, a.action, a.detail, '', '', '', '', ''].map(csvCell).join(','));
-  res.setHeader('Content-Type', 'text/csv');
-  res.setHeader('Content-Disposition', 'attachment; filename="secret-santa-results.csv"');
-  res.send(lines.join('\n'));
-});
+  return lines.join('\n');
+}
 
 server.listen(PORT, '0.0.0.0', () => {
   const line = '-'.repeat(58);
   console.log(`\n${line}\n  🎁  Secret Santa Wrapped is running\n${line}`);
   console.log(`  TV (this laptop):   http://localhost:${PORT}/tv`);
   console.log(`  Players join:       ${JOIN_URL}`);
-  console.log(`  Host (Ben's phone): ${BASE_URL}/host`);
+  console.log(`  Host phone:         ${BASE_URL}/host`);
   console.log(`  Host PIN:           ${state.hostPin}`);
+  console.log(`  Wrapped saves to:   ${EXPORT_DIR}${findBrowser() ? '' : '  (photos only: install Chrome or Edge for slides)'}`);
+  if (!state.participants.length) console.log('  No players yet: add everyone from the host page.');
   console.log(
     TUNNEL
       ? `${line}\n  Wi-Fi link above works now; the internet link prints below in a few seconds.\n${line}\n`

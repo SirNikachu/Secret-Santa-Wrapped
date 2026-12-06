@@ -5,6 +5,11 @@
 const stage = document.getElementById('stage');
 let sceneKey = null;
 let joinedBefore = new Set();
+// /tv?render=1&slide=N is used by the server's "save everything" export: it shows finale
+// slide N on this page only, so saving never moves the real TV.
+const params = new URLSearchParams(location.search);
+const RENDER = params.get('render') === '1';
+const FORCED_SLIDE = params.has('slide') ? Math.max(0, Number(params.get('slide')) || 0) : null;
 
 SS.socket.on('connect', () => SS.socket.emit('hello', { role: 'tv' }));
 SS.onState(render);
@@ -235,6 +240,7 @@ SS.socket.on('react', ({ e, id }) => {
 const photoQueue = [];
 let photoShowing = false;
 SS.socket.on('opening', (o) => {
+  if (RENDER) return;
   photoQueue.push(o);
   if (!photoShowing) nextPhoto();
 });
@@ -295,7 +301,7 @@ function flipBoard(key, html) {
 function finale(s) {
   const slides = Wrapped.buildSlides(s);
   if (!slides.length) return;
-  const i = Math.max(0, Math.min(s.finaleSlide, slides.length - 1));
+  const i = Math.max(0, Math.min(FORCED_SLIDE === null ? s.finaleSlide : FORCED_SLIDE, slides.length - 1));
   const key = `f:${i}:${slides.map((x) => x.key).join(',')}`;
   show(key, () => {
     const dots = `<div class="progress-dots" style="color:${Wrapped.THEMES[i % Wrapped.THEMES.length].fg}">${slides.map((_, k) => `<span class="${k <= i ? 'on' : ''}"></span>`).join('')}</div>`;

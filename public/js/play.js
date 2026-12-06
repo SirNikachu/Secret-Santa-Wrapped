@@ -22,7 +22,7 @@ function hello() {
 }
 SS.socket.on('connect', hello);
 
-SS.onState(render);
+SS.onState(SS.notWhileTyping(app, render));
 
 // Keep typed text, focus and scroll across re-renders (other people's actions re-render this screen).
 function preserve(fn) {
@@ -74,6 +74,7 @@ function renderPickName(s) {
     <div class="pick-grid">
       ${s.participants.map((p) => `<button class="pick" data-id="${p.id}" ${p.joined || locked ? 'disabled' : ''}>${avatar(p, 64)}<span>${esc(p.name)}</span>${p.joined ? '<small>playing</small>' : ''}</button>`).join('')}
     </div>
+    ${s.participants.length ? '' : '<p class="muted" style="text-align:center;padding:20px">No names yet. The host is still adding everyone. This page updates by itself. 🎄</p>'}
   </div>`;
   app.querySelectorAll('.pick').forEach((b) =>
     b.addEventListener('click', async () => {

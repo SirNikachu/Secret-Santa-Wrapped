@@ -1,4 +1,4 @@
-// Host phone (Ben): manage people & photos, lock, run the reveal, drive the Wrapped finale.
+// Host phone: manage people & photos, lock, run the reveal, drive the Wrapped finale.
 // The host view never contains anyone's predictions or the unrevealed draw.
 /* global SS, avatar, esc, act, toast, Wrapped, plural */
 'use strict';
@@ -24,7 +24,7 @@ function login(p) {
   });
 }
 SS.socket.on('connect', () => login(pin));
-SS.onState((s) => { if (authed && s.host) render(s); });
+SS.onState(SS.notWhileTyping(app, (s) => { if (authed && s && s.host) render(s); }));
 
 function renderLogin() {
   app.innerHTML = `<div class="wrap-host login">
@@ -93,6 +93,7 @@ function lobby(s) {
         <option value="photo">Set photo</option>
         ${p.photo ? '<option value="nophoto">Remove photo</option>' : ''}
         <option value="rename">Rename</option>
+        <option value="host">${p.isHost ? 'Unmark as host' : 'Mark as host (me)'}</option>
         ${p.joined ? '<option value="release">Release phone login</option>' : ''}
         <option value="remove">Remove from game</option>
       </select>
@@ -115,9 +116,9 @@ function lobby(s) {
     <button class="btn small" id="save-sups" style="margin-top:8px">Save superlatives</button>
     <div class="sec">Join link (also on the TV)</div>
     <div class="card" style="word-break:break-all;font-weight:700">${esc(s.joinUrl)}</div>
-    <div class="sec">Players · tap a face to add a photo</div>
-    ${people}
-    <div class="row" style="margin-top:10px"><input type="text" data-keep="newname" id="newname" placeholder="Add a person"><button class="btn small" id="add">Add</button></div>
+    <div class="sec">Players (${s.participants.length}) · tap a face to add a photo</div>
+    ${people || '<div class="warnbox">👋 No players yet. Add everyone below, including yourself if you\'re playing. Separate names with commas to add several at once.</div>'}
+    <div class="row" style="margin-top:10px"><input type="text" data-keep="newname" id="newname" placeholder="Add people, e.g. Alex, Sam, Priya"><button class="btn small" id="add">Add</button></div>
     <div class="sec">Event name</div>
     <div class="row"><input type="text" data-keep="evname" id="evname" placeholder="${esc(s.eventName)}"><button class="btn small" id="rename-ev">Save</button></div>
     <div class="sec">When everyone's in</div>
@@ -203,7 +204,24 @@ function finale(s) {
     <div class="sec">Options</div>
     <label class="row card" style="cursor:pointer"><input type="checkbox" id="elf" ${s.settings.showElf ? 'checked' : ''} style="width:22px;height:22px"><span class="grow">Show the (good-natured) Delusional Elf award</span></label>
     <button class="btn ghost big" id="back-reveal" style="margin-top:10px">◀ Back to reveal</button>
+    ${exportCard(s)}
     ${photoWall(s)}`;
+}
+
+// The server saves every photo + rendered Wrapped slide into one folder when the finale starts.
+function exportCard(s) {
+  const e = s.host.export || {};
+  let msg;
+  if (e.running) msg = `<div class="warnbox">💾 Saving… ${esc(e.note || '')}</div>`;
+  else if (e.error) msg = `<div class="errbox">Saving failed: ${esc(e.error)}</div>`;
+  else if (e.at) msg = `<div class="okbox">✅ Saved ${e.files} files at ${new Date(e.at).toLocaleTimeString()}${e.note ? `<br>${esc(e.note)}` : ''}</div>`;
+  else msg = '<div class="warnbox">💾 Everything gets saved automatically a few seconds after the finale starts.</div>';
+  return `
+    <div class="sec">Saved to the laptop</div>
+    ${msg}
+    ${e.dir ? `<div class="card" style="word-break:break-all;font-size:.85rem;margin-top:8px">📁 ${esc(e.dir)}</div>` : ''}
+    <p class="muted" style="font-size:.85rem">Gift photos, profile pics, every Wrapped slide, each person's phone story and scorecard, and a results CSV.</p>
+    <button class="btn ghost big" id="export" ${e.running ? 'disabled' : ''}>💾 Save everything again</button>`;
 }
 
 function footer(s) {
@@ -214,6 +232,8 @@ function footer(s) {
     <details><summary style="color:#ff8a9c">Danger zone</summary>
       <p class="muted">Reset wipes draws, predictions and reveals but keeps names & photos (a backup file is saved). Good for a test run before the party.</p>
       <button class="btn danger" id="reset">Reset game…</button>
+      <p class="muted" style="margin-top:14px">New group removes everyone and starts an empty game. The old game and its photos are archived in <b>data/archive</b>, not deleted. The PIN stays the same.</p>
+      <button class="btn danger" id="new-group">Start fresh with a new group…</button>
     </details>`;
 }
 
@@ -231,12 +251,15 @@ function bind(s) {
       sel.value = '';
       if (v === 'photo') pickPhoto(id);
       if (v === 'nophoto') act('host:photo', { id, dataUrl: null });
+      if (v === 'host') act('host:participant:host', { id });
       if (v === 'rename') { const n = prompt('New name', p.name); if (n) act('host:participant:rename', { id, name: n }); }
       if (v === 'release' && confirm(`Log ${p.name} out so they can rejoin on another phone? Their answers are kept.`)) act('host:participant:release', { id });
       if (v === 'remove' && confirm(`Remove ${p.name} from the game entirely?`)) act('host:participant:remove', { id });
     })
   );
-  on('add', async () => { const i = $('newname'); if (!i.value.trim()) return; const r = await act('host:participant:add', { name: i.value }); if (r.ok) i.value = ''; });
+  const addPeople = async () => { const i = $('newname'); if (!i.value.trim()) return; const r = await act('host:participant:add', { name: i.value }); if (r.ok || /^Added/.test(r.error || '')) i.value = ''; };
+  on('add', addPeople);
+  if ($('newname')) $('newname').onkeydown = (e) => e.key === 'Enter' && addPeople();
   on('rename-ev', async () => { const i = $('evname'); const r = await act('host:event', { name: i.value }); if (r.ok) i.value = ''; });
   app.querySelectorAll('[data-hint]').forEach((b) => (b.onclick = () => { if (confirm('Remove this clue from the TV?')) act('host:hint:remove', { id: b.dataset.hint }); }));
   on('save-sups', async () => { const r = await act('host:superlatives', { lines: $('sups').value }); if (r.ok) toast('Superlatives saved'); });
@@ -282,6 +305,8 @@ function bind(s) {
   app.querySelectorAll('[data-snap]').forEach((b) => (b.onclick = () => snapOpening(b.dataset.snap)));
   app.querySelectorAll('[data-unsnap]').forEach((b) => (b.onclick = () => { if (confirm('Take this photo off the TV and the finale?')) act('host:opening:remove', { id: b.dataset.unsnap }); }));
   on('reset', () => { const t = prompt('Type RESET to wipe the game (names & photos are kept):'); if (t) act('host:reset', { confirm: t }); });
+  on('new-group', () => { const t = prompt('Type RESET to remove everyone and start an empty game (the old one is archived):'); if (t) act('host:reset', { confirm: t, newGroup: true }); });
+  on('export', () => act('host:export'));
 }
 
 // ---------- photos: center-crop to a 512px square JPEG in the browser ----------
