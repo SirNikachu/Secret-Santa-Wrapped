@@ -1,0 +1,425 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Secret Santa Wrapped: Guide</title>
+<style>
+  @page { size: Letter; margin: 0.6in 0.65in 0.7in; }
+  :root { --ink: #14072b; --red: #ff2e4d; --violet: #6b2bff; --mint: #2fd9a8; --gold: #ffcc33; --muted: #5b5370; --line: #e6e0f0; --soft: #f6f3fb; }
+  * { box-sizing: border-box; }
+  body { font-family: "Segoe UI", system-ui, sans-serif; color: var(--ink); font-size: 10.5pt; line-height: 1.5; margin: 0; }
+  h1, h2, h3 { font-family: "Segoe UI Black", "Arial Black", "Segoe UI", sans-serif; line-height: 1.15; }
+  h2 { font-size: 19pt; margin: 0 0 10px; padding-bottom: 6px; border-bottom: 3px solid var(--red); break-after: avoid; }
+  h3 { font-size: 12.5pt; margin: 18px 0 6px; color: var(--violet); break-after: avoid; }
+  p { margin: 0 0 8px; }
+  ul, ol { margin: 0 0 10px; padding-left: 20px; }
+  li { margin-bottom: 3px; }
+  code { font-family: Consolas, monospace; font-size: 9.5pt; background: var(--soft); padding: 1px 5px; border-radius: 4px; }
+  pre { font-family: Consolas, monospace; font-size: 9.3pt; background: var(--ink); color: #fff4e3; padding: 10px 12px; border-radius: 8px; white-space: pre-wrap; margin: 6px 0 12px; break-inside: avoid; }
+  section { break-before: page; }
+  .muted { color: var(--muted); }
+  table { width: 100%; border-collapse: collapse; margin: 6px 0 14px; font-size: 9.8pt; break-inside: avoid; }
+  th { text-align: left; background: var(--ink); color: #fff; padding: 6px 8px; }
+  td { padding: 5px 8px; border-bottom: 1px solid var(--line); vertical-align: top; }
+  tr:nth-child(even) td { background: var(--soft); }
+  .note { background: #fff7d6; border-left: 4px solid var(--gold); padding: 8px 12px; border-radius: 6px; margin: 8px 0 12px; break-inside: avoid; }
+  .tip { background: #e2fbf3; border-left: 4px solid var(--mint); padding: 8px 12px; border-radius: 6px; margin: 8px 0 12px; break-inside: avoid; }
+
+  /* cover */
+  .cover { height: 9.6in; display: flex; flex-direction: column; justify-content: center; position: relative; overflow: hidden; }
+  .cover .kick { font-weight: 800; letter-spacing: .25em; text-transform: uppercase; color: var(--red); font-size: 11pt; }
+  .cover h1 { font-size: 44pt; margin: 8px 0 12px; }
+  .cover .sub { font-size: 14pt; color: var(--muted); max-width: 5.6in; }
+  .cover img { width: 100%; border-radius: 12px; margin-top: 26px; box-shadow: 0 6px 24px rgba(20,7,43,.25); }
+  .cover .blob { position: absolute; border-radius: 50%; z-index: -1; opacity: .9; }
+
+  /* contents */
+  .toc { columns: 2; column-gap: 30px; padding: 0; list-style: none; }
+  .toc li { padding: 4px 0; border-bottom: 1px dotted var(--line); font-weight: 600; }
+  .toc li span { color: var(--red); font-weight: 900; margin-right: 8px; }
+
+  /* screens */
+  .screens { display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; margin: 8px 0 14px; }
+  .scr { background: var(--soft); border-radius: 10px; padding: 10px 12px; break-inside: avoid; }
+  .scr b { display: block; font-size: 11.5pt; }
+  .scr code { font-size: 8.5pt; }
+
+  /* figures */
+  figure { margin: 0; break-inside: avoid; }
+  figure img { width: 100%; display: block; border-radius: 8px; border: 1px solid var(--line); }
+  figcaption { font-size: 9pt; color: var(--muted); margin-top: 4px; }
+  figcaption b { color: var(--ink); }
+  .fig2 { display: grid; grid-template-columns: 1fr 1fr; gap: 14px 16px; margin: 10px 0 14px; }
+  .figrow { display: grid; grid-template-columns: 1.85fr 1fr; gap: 16px; align-items: start; margin: 10px 0 14px; }
+  .phones { display: grid; grid-template-columns: repeat(6, 1fr); gap: 8px; margin: 10px 0; }
+  .phones img { width: 100%; display: block; border-radius: 10px; }
+  .num { display: inline-block; background: var(--red); color: #fff; font-weight: 900; border-radius: 99px; padding: 0 7px; font-size: 8.5pt; margin-right: 4px; }
+
+  .steps { counter-reset: s; list-style: none; padding: 0; }
+  .steps > li { counter-increment: s; position: relative; padding-left: 34px; margin-bottom: 10px; break-inside: avoid; }
+  .steps > li::before { content: counter(s); position: absolute; left: 0; top: 0; width: 24px; height: 24px; border-radius: 50%; background: var(--violet); color: #fff; font-weight: 900; display: grid; place-items: center; font-size: 10pt; }
+  .score { display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px; margin: 8px 0 12px; break-inside: avoid; }
+  .score div { border-radius: 10px; padding: 10px; color: var(--ink); }
+  .score b { display: block; font-size: 17pt; font-family: "Segoe UI Black", sans-serif; }
+  footer { margin-top: 24px; font-size: 9pt; color: var(--muted); text-align: center; }
+</style>
+</head>
+<body>
+
+<!-- COVER -->
+<div class="cover">
+  <div class="blob" style="width:3.2in;height:3.2in;background:#ffd6de;right:-1in;top:-0.6in"></div>
+  <div class="blob" style="width:2.2in;height:2.2in;background:#e2d6ff;left:-0.8in;bottom:1.6in"></div>
+  <div class="kick">🎁 Project guide</div>
+  <h1>Secret Santa<br>Wrapped</h1>
+  <div class="sub">A live party game: everyone guesses who is whose Secret Santa on their phone, the TV reveals each
+    pairing with drumrolls and confetti, and the night ends with a year-in-review style <b>Wrapped</b> show.</div>
+  <img src="../gallery/2026/wrapped-slides/19-photos.png" alt="The unwrapping photo collage slide">
+</div>
+
+<!-- CONTENTS -->
+<section>
+  <h2>Contents</h2>
+  <ul class="toc">
+    <li><span>1</span>What it is</li>
+    <li><span>2</span>The three screens</li>
+    <li><span>3</span>Setting up</li>
+    <li><span>4</span>Starting the game</li>
+    <li><span>5</span>Adding your group</li>
+    <li><span>6</span>Before the reveal: joining &amp; guessing</li>
+    <li><span>7</span>The reveal &amp; final answers</li>
+    <li><span>8</span>Gift ratings, photos &amp; reactions</li>
+    <li><span>9</span>Scoring rules</li>
+    <li><span>10</span>The Wrapped finale (all slides)</li>
+    <li><span>11</span>Everyone's personal Wrapped</li>
+    <li><span>12</span>Everything saved automatically</li>
+    <li><span>13</span>Host page reference</li>
+    <li><span>14</span>No spoilers &amp; privacy</li>
+    <li><span>15</span>Playing over the internet</li>
+    <li><span>16</span>Troubleshooting</li>
+    <li><span>17</span>Under the hood</li>
+  </ul>
+
+  <h3 style="margin-top:16px">At a glance</h3>
+  <table>
+    <tr><th style="width:32%">Feature</th><th>What it does</th></tr>
+    <tr><td>Guess every Santa</td><td>Each player privately guesses who gave every gift, before anything is revealed.</td></tr>
+    <tr><td>Answer key from the players</td><td>Everyone secretly says who they drew, so the game already knows the whole draw.</td></tr>
+    <tr><td>🔒 Lock of the night</td><td>Bet on one guess: +1 bonus if right, −1 if wrong.</td></tr>
+    <tr><td>🗳️ Final answers</td><td>Re-vote while each gift is opened: +1 if right, −1 if wrong, skip for 0.</td></tr>
+    <tr><td>💬 Anonymous clues</td><td>Everyone posts one hint about themselves; it shows as “Dana's Santa says…”.</td></tr>
+    <tr><td>🏆 Superlatives</td><td>Up to 6 fun votes (“Most likely to regift”), revealed in the finale.</td></tr>
+    <tr><td>⭐ Gift ratings</td><td>Rate each gift 1–10 stars after it's revealed; best gifts get their own leaderboard.</td></tr>
+    <tr><td>📸 Gift photos</td><td>Snap people opening gifts; photos pop up on the TV and fill a finale collage.</td></tr>
+    <tr><td>😱 Live reactions</td><td>Emoji buttons on every phone float up on the TV with the sender's face.</td></tr>
+    <tr><td>✨ Wrapped finale</td><td>Around 20 animated slides of stats, awards and leaderboards on the TV.</td></tr>
+    <tr><td>📱 Personal Wrapped</td><td>Each phone plays its own story of that person's night, plus a shareable scorecard.</td></tr>
+    <tr><td>💾 Auto-save</td><td>All photos, slides, stories, scorecards and results saved to one folder on the laptop.</td></tr>
+    <tr><td>🌐 Internet play</td><td>Optional link that works on mobile data, not just the home Wi-Fi.</td></tr>
+  </table>
+</section>
+
+<!-- 1 + 2 -->
+<section>
+  <h2>1 · What it is</h2>
+  <p>Secret Santa Wrapped turns a gift exchange into a guessing game. Before the gifts are opened, every player
+    predicts who is whose Secret Santa. Then the host reveals the pairings one at a time on the TV. Points go to
+    whoever guessed right, and the night ends with a Spotify-Wrapped-style show of stats and awards.</p>
+  <p>One small Node.js server runs on a laptop that's plugged into the TV. Phones join by scanning a QR code. There are
+    no accounts, no app to install and nothing to deploy; everything stays on the laptop.</p>
+
+  <h2 style="margin-top:22px">2 · The three screens</h2>
+  <div class="screens">
+    <div class="scr"><b>📺 TV</b>The laptop, fullscreen. Shows the QR code, clues, the reveals, leaderboards and the finale. No controls needed.<br><code>http://localhost:3000/tv</code></div>
+    <div class="scr"><b>📱 Players</b>Everyone's phone. Join, guess, vote, rate, snap photos, react, and watch your own Wrapped.<br><code>http://&lt;laptop-ip&gt;:3000/play</code></div>
+    <div class="scr"><b>🎛️ Host</b>The host's phone, unlocked with a PIN. Adds people and runs the night, without ever seeing the answers.<br><code>http://&lt;laptop-ip&gt;:3000/host</code></div>
+  </div>
+  <p class="muted">The exact links (and the host PIN) are printed in the server window when it starts. The TV's QR code
+    always points at the right join link.</p>
+
+  <h2 style="margin-top:22px">3 · Setting up (once)</h2>
+  <ol>
+    <li>Install <b>Node.js 22 or newer</b> (already installed on this laptop). Older versions run the game but can't save the Wrapped slides as images.</li>
+    <li>In the project folder, run <code>npm install</code> once.</li>
+    <li>Optional, for internet play: install Cloudflare's tunnel tool once with <code>winget install --id Cloudflare.cloudflared</code> (already installed here).</li>
+    <li>Have <b>Google Chrome or Microsoft Edge</b> installed; the auto-save uses it to render the slides.</li>
+  </ol>
+</section>
+
+<!-- 4 + 5 -->
+<section>
+  <h2>4 · Starting the game</h2>
+  <p>Open PowerShell and run (pick your own PIN):</p>
+  <pre>cd "C:\Users\Nikka\OneDrive\Documents\secret-santa-wrapped"; $env:HOST_PIN="pick-a-pin"; node server.js --tunnel</pre>
+  <ul>
+    <li><b>Leave off <code>--tunnel</code></b> if everyone is on the same Wi-Fi.</li>
+    <li>Use <code>node</code> as shown rather than <code>npm run party</code>: PowerShell on this laptop blocks npm scripts.</li>
+    <li>Open <code>http://localhost:3000/tv</code> on the laptop and click <b>⛶ Fullscreen</b> (top right, appears when you move the mouse). Sound is off by default; click <b>🔇 Sound off</b> to turn it on.</li>
+    <li>The host opens the host link on their phone and enters the PIN.</li>
+    <li>To stop the game, press <b>Ctrl+C</b> in the PowerShell window. Everything is saved, so you can start it again and carry on.</li>
+  </ul>
+  <div class="note"><b>The PIN</b> is saved with the game. If you don't set one, a random 4-digit PIN is printed in the
+    window. For internet play use a longer PIN: after 5 wrong tries, a device is locked out of the host page for 5 minutes.</div>
+
+  <h2 style="margin-top:22px">5 · Adding your group</h2>
+  <p>A new game starts with nobody in it. On the host page, in the <b>Players</b> box:</p>
+  <ul>
+    <li>Type names separated by commas, e.g. <code>Alex, Sam, Priya</code>, and tap <b>Add</b>. Duplicates are refused. Up to 40 people.</li>
+    <li><b>Tap a face</b> to add a photo (cropped to a circle automatically).</li>
+    <li>Each name's <b>⋯</b> menu: set or remove photo, rename, <b>Mark as host (me)</b>, release a phone login, remove from game.</li>
+    <li>Change the <b>event name</b> (shown on every screen) and edit the <b>superlative</b> questions (one per line, max 6).</li>
+  </ul>
+  <h3>Switching to a different group of friends</h3>
+  <p>Host page → <b>Danger zone</b> → <b>Start fresh with a new group…</b> (type RESET). Everyone is removed and an empty
+    game starts. Nothing is deleted: the old game and its photos move to <code>data/archive/</code>. The PIN stays the same.</p>
+  <p>There is also <b>Reset game…</b>, which keeps names and photos but wipes guesses and reveals. It's handy for a test run before the party.</p>
+</section>
+
+<!-- 6 -->
+<section>
+  <h2>6 · Before the reveal: joining &amp; guessing</h2>
+  <p>Everyone scans the QR code on the TV. On their phone they:</p>
+  <ol class="steps">
+    <li><b>Tap their own name.</b> That phone is now theirs for the game; nobody else can take the name. If someone loses their login, the host can release it.</li>
+    <li><b>Say who they drew</b> (secret). This builds the answer key, so the host never has to type in the draw.</li>
+    <li><b>Leave a clue</b>: one anonymous hint about themselves (“I own a cat”), with tap-to-use ideas. It rotates on the TV as <i>“Dana's Santa says…”</i> and shows next to that person on every phone. Skipping is fine. The host can remove any clue that gives too much away.</li>
+    <li><b>Guess everyone else's Santa.</b> Nobody can be their own Santa, and each person can only be picked as one Santa. Your own gift is filled in for you.</li>
+    <li><b>Pick a 🔒 lock of the night</b>: the one guess they're most sure about.</li>
+    <li><b>Vote on the 🏆 superlatives.</b></li>
+    <li><b>Submit.</b> They can keep editing until the host locks predictions.</li>
+  </ol>
+  <p>The host watches progress (joined, said who they drew, submitted) and an answer-key health check, which shows counts
+    only. When everyone's in, the host taps <b>🔒 Lock predictions</b>. Anyone who hasn't submitted watches as a spectator.</p>
+  <div class="tip">If two people claim the same recipient (someone mis-tapped), the host sees a ⚠️ warning with no names. Ask
+    everyone to double-check “Who did you draw?” before locking.</div>
+</section>
+
+<!-- 7 -->
+<section>
+  <h2>7 · The reveal &amp; final answers</h2>
+  <p>The host taps <b>🎁 Start the reveal</b>, then for each gift:</p>
+  <ol class="steps">
+    <li><b>Pick a person</b> (or 🎲 Random). The TV asks <i>“Who is Priya's Secret Santa?”</i> and shows how the room guessed, plus how many people bet their lock on it.</li>
+    <li><b>They open the gift. Everyone casts a 🗳️ final answer</b> on their phone (their first guess is marked). Right is <b>+1</b>, wrong is <b>−1</b>, skip is 0. The gift's Santa can't vote on it. The TV only shows how many have voted, so nobody can copy the crowd.</li>
+    <li><b>The host taps “Close voting &amp; show on TV”.</b> The TV shows the final answers next to the first guesses, and how many changed their mind. “Reopen voting” is there for latecomers.</li>
+    <li><b>🥁 Reveal!</b> The gift unwraps on the TV to show the Santa, how many called it, how many final answers were right, and callouts like lock hits, hot streaks and big climbs. The leaderboard updates.</li>
+  </ol>
+  <div class="figrow">
+    <figure><img src="images/tv-final-open.jpg"><figcaption><b>TV while voting is open</b>: first guesses on the right, and a live count of final answers (6/10 in).</figcaption></figure>
+    <figure><img src="images/phone-final.jpg" style="max-height:2.7in;object-fit:cover;object-position:top"><figcaption><b>Phone</b>: tap a face to lock in a final answer.</figcaption></figure>
+  </div>
+  <div class="fig2">
+    <figure><img src="images/tv-final-closed.jpg"><figcaption><b>Voting closed</b>: final answers next to first guesses, right before the reveal.</figcaption></figure>
+    <figure><img src="images/tv-answer.jpg"><figcaption><b>The reveal</b>: who called it, final answers right, and callouts.</figcaption></figure>
+  </div>
+  <p>The host can switch the TV between the reveal, the <b>Leaderboard</b> and the <b>⭐ Gifts</b> ratings board at any time.
+    A wrong pairing can be fixed with <b>Correct</b> (scores recalculate), or hidden again with <b>Un-reveal</b>. If the answer
+    key doesn't know a pairing, the host is asked to tap the real Santa when that gift is opened.</p>
+</section>
+
+<!-- 8 + 9 -->
+<section>
+  <h2>8 · Gift ratings, photos &amp; reactions</h2>
+  <h3>⭐ Gift ratings</h3>
+  <p>After each reveal, every phone shows 10 stars to rate that gift (tap the same star again to clear it). The gift's own
+    Santa can't rate it; the person who received it can. The TV shows the live average, and <b>⭐ Gifts</b> switches the TV
+    to a “Best gifts so far” board. Missed one? <b>Earlier gifts: rate &amp; add photos</b> on the phone lists every revealed
+    gift. Only averages are ever shown, never who gave which score. Ratings close when the finale starts.</p>
+  <h3>📸 Gift photos</h3>
+  <p>Once a gift is revealed, every phone (and the host's) shows <b>Snap ___ opening it</b>. Each photo pops onto the TV as a
+    polaroid with a chime, and the finale gets a <b>📸 The unwrapping</b> collage. Up to 4 photos per gift. The host can remove
+    any photo, and the person opening the gift gets it in their personal Wrapped.</p>
+  <h3>😱 Live reactions</h3>
+  <p>A row of emoji buttons (😱 🎯 🤡 🔥 😂 👀 🎉 💀) sits at the bottom of every phone during the reveal. Tapping one floats it
+    up on the TV next to the sender's face.</p>
+
+  <h2 style="margin-top:22px">9 · Scoring rules</h2>
+  <div class="score">
+    <div style="background:#d8fff2"><b>+1</b>each correct guess</div>
+    <div style="background:#fff1c2"><b>+1 / −1</b>lock of the night hit / busted</div>
+    <div style="background:#e7dcff"><b>+1 / −1</b>each final answer right / wrong</div>
+    <div style="background:#ffd9df"><b>0</b>your own gift, and skipped votes</div>
+  </div>
+  <ul>
+    <li><b>Points = correct guesses ± lock ± final answers.</b> Leaderboards rank by points; ties share a rank (1, 1, 3…).</li>
+    <li>Your own gift never scores, so the most correct guesses possible is one less than the number of players.</li>
+    <li>A lock that hits is worth 2 for that guess in total; a busted lock costs 1.</li>
+    <li>Guessing who <i>your own</i> Santa is counts normally.</li>
+    <li>The live leaderboard only counts pairs revealed so far.</li>
+    <li>Group stats (vote bars, Hive Mind, Secret Agent…) leave out the real Santa's own vote, since they knew the answer.</li>
+    <li>People who didn't submit are listed separately (“sat this one out”) and left out of all stats.</li>
+  </ul>
+</section>
+
+<!-- 10 -->
+<section>
+  <h2>10 · The Wrapped finale</h2>
+  <p>When the last gift is revealed, the host taps <b>✨ Start Secret Santa Wrapped</b> and presses <b>Next ▶</b> to step through
+    the slides (or jumps to any slide from the list). Slides with nothing to show (no locks, no votes, no streak) are skipped
+    automatically. The host can switch off the Delusional Elf award.</p>
+  <p class="muted">These are the real slides from the first game in December 2026. Since then a <b>🗳️ Final answers</b> slide has been
+    added after the locks slide; it shows the share of final answers that were right, how many people changed their mind,
+    how many switches paid off, and the best closers.</p>
+  <div class="fig2">
+    <figure><img src="../gallery/2026/wrapped-slides/01-intro.png"><figcaption><span class="num">1</span><b>Intro</b>: how many friends, gifts and guesses.</figcaption></figure>
+    <figure><img src="../gallery/2026/wrapped-slides/02-guesses.png"><figcaption><span class="num">2</span><b>Total guesses</b> made by the room, and how many were right.</figcaption></figure>
+    <figure><img src="../gallery/2026/wrapped-slides/03-accuracy.png"><figcaption><span class="num">3</span><b>Group accuracy</b>: how many guesses were right overall.</figcaption></figure>
+    <figure><img src="../gallery/2026/wrapped-slides/04-locks.png"><figcaption><span class="num">4</span><b>🔒 Locks of the night</b>: who hit and who busted.</figcaption></figure>
+    <figure><img src="../gallery/2026/wrapped-slides/05-detective.png"><figcaption><span class="num">5</span><b>🔎 Master Detective</b>: the most correct guesses.</figcaption></figure>
+    <figure><img src="../gallery/2026/wrapped-slides/06-streak.png"><figcaption><span class="num">6</span><b>🔥 Hottest streak</b>: most right in a row (3+).</figcaption></figure>
+  </div>
+</section>
+<section>
+  <div class="fig2">
+    <figure><img src="../gallery/2026/wrapped-slides/07-suspect.png"><figcaption><span class="num">7</span><b>🕵️ Usual Suspect</b>: the person guessed as Santa the most.</figcaption></figure>
+    <figure><img src="../gallery/2026/wrapped-slides/08-hive.png"><figcaption><span class="num">8</span><b>🐝 Christmas Hive Mind</b>: the pair almost everyone got right.</figcaption></figure>
+    <figure><img src="../gallery/2026/wrapped-slides/09-agent.png"><figcaption><span class="num">9</span><b>🕶️ Secret Agent</b>: the Santa who fooled the most people.</figcaption></figure>
+    <figure><img src="../gallery/2026/wrapped-slides/10-twist.png"><figcaption><span class="num">10</span><b>🌀 Plot Twist</b>: the room was sure, and wrong.</figcaption></figure>
+    <figure><img src="../gallery/2026/wrapped-slides/11-elf.png"><figcaption><span class="num">11</span><b>🧝 Delusional Elf</b>: the fewest right (good-natured; can be switched off).</figcaption></figure>
+    <figure><img src="../gallery/2026/wrapped-slides/12-supers.png"><figcaption><span class="num">12</span><b>🏆 Superlatives</b>: the winners of each vote.</figcaption></figure>
+  </div>
+</section>
+<section>
+  <div class="fig2">
+    <figure><img src="../gallery/2026/wrapped-slides/13-personas.png"><figcaption><span class="num">13</span><b>🧠 Detective personalities</b>: one for each player.</figcaption></figure>
+    <figure><img src="../gallery/2026/wrapped-slides/14-heat.png"><figcaption><span class="num">14</span><b>🔥 Heatmap</b>: who suspected whom.</figcaption></figure>
+    <figure><img src="../gallery/2026/wrapped-slides/15-network.png"><figcaption><span class="num">15</span><b>🎄 Gift network</b>: the loops of who gave to whom.</figcaption></figure>
+    <figure><img src="../gallery/2026/wrapped-slides/16-bestgift.png"><figcaption><span class="num">16</span><b>🎁 Gift of the Year</b>: the best-rated gift.</figcaption></figure>
+    <figure><img src="../gallery/2026/wrapped-slides/17-ratings.png"><figcaption><span class="num">17</span><b>⭐ Best gifts</b>: every gift ranked by average stars.</figcaption></figure>
+    <figure><img src="../gallery/2026/wrapped-slides/18-board.png"><figcaption><span class="num">18</span><b>🏆 Final leaderboard</b>: points, correct guesses, locks.</figcaption></figure>
+  </div>
+</section>
+<section>
+  <div class="fig2">
+    <figure><img src="../gallery/2026/wrapped-slides/19-photos.png"><figcaption><span class="num">19</span><b>📸 The unwrapping</b>: a collage of the gift-opening photos.</figcaption></figure>
+    <figure><img src="../gallery/2026/wrapped-slides/20-outro.png"><figcaption><span class="num">20</span><b>Outro</b>: Merry Christmas, and check your phone for your personal Wrapped.</figcaption></figure>
+  </div>
+  <h3>Detective personalities</h3>
+  <table>
+    <tr><th style="width:30%">Personality</th><th>Earned by (first match wins)</th></tr>
+    <tr><td>🔎 The Profiler</td><td>60% or more of your guesses right</td></tr>
+    <tr><td>🎯 The Sharpshooter</td><td>Your lock of the night hit</td></tr>
+    <tr><td>🔥 The Hot Hand</td><td>3 or more right in a row</td></tr>
+    <tr><td>🐝 The Hive Mind</td><td>You mostly picked the room's favourite</td></tr>
+    <tr><td>🧶 The Conspiracy Theorist</td><td>You rarely picked the room's favourite</td></tr>
+    <tr><td>🎲 The Gambler</td><td>Your lock busted</td></tr>
+    <tr><td>😇 The Trusting Soul</td><td>No guesses right</td></tr>
+    <tr><td>🃏 The Wildcard</td><td>Everyone else</td></tr>
+  </table>
+</section>
+
+<!-- 11 -->
+<section>
+  <h2>11 · Everyone's personal Wrapped</h2>
+  <p>While the TV plays the finale, every phone plays its own story, like Instagram stories (tap to go forward or back; it
+    also advances by itself). Cards include your score and rank, your lock result, your detective personality, your
+    final-answer record, who your Santa was (and whether you guessed it), how your gift was rated, how the gift you got was
+    rated, the photo of you opening it, how often you were suspected, superlatives you won, and a scorecard.</p>
+  <p><b>📸 Save as image</b> on the last card shares or downloads a 1080×1920 scorecard: every guess with ✅ / ❌, made for
+    posting to a story.</p>
+  <div class="phones">
+    <img src="../gallery/2026/nik-wrapped/01.png"><img src="../gallery/2026/nik-wrapped/02.png"><img src="../gallery/2026/nik-wrapped/03.png">
+    <img src="../gallery/2026/nik-wrapped/04.png"><img src="../gallery/2026/nik-wrapped/05.png"><img src="../gallery/2026/nik-wrapped/06.png">
+    <img src="../gallery/2026/nik-wrapped/07.png"><img src="../gallery/2026/nik-wrapped/08.png"><img src="../gallery/2026/nik-wrapped/09.png">
+    <img src="../gallery/2026/nik-wrapped/10.png"><img src="../gallery/2026/nik-wrapped/11.png"><img src="../gallery/2026/nik-wrapped/scorecard.png">
+  </div>
+  <p class="muted" style="font-size:9pt">Nik's Wrapped from the 2026 game: 11 story cards and the saved scorecard (bottom right).</p>
+</section>
+
+<!-- 12 + 13 -->
+<section>
+  <h2>12 · Everything saved automatically</h2>
+  <p>A few seconds after the finale starts, the laptop saves one folder,
+    <code>exports\&lt;event name&gt; (&lt;date&gt;)\</code>, in the project folder:</p>
+  <table>
+    <tr><th style="width:36%">Folder / file</th><th>Contents</th></tr>
+    <tr><td><code>1 Gift openings</code></td><td>Every gift photo, named like <i>03 Sam opening (gift from Alex) - 1.jpg</i>, in reveal order</td></tr>
+    <tr><td><code>2 Profile pics</code></td><td>Everyone's photo, named by person</td></tr>
+    <tr><td><code>3 Wrapped slides (TV)</code></td><td>Every finale slide as a 1920×1080 PNG</td></tr>
+    <tr><td><code>4 Personal Wrapped (phones)</code></td><td>One folder per player with their phone story, card by card</td></tr>
+    <tr><td><code>5 Scorecards</code></td><td>Each player's 1080×1920 scorecard</td></tr>
+    <tr><td><code>results.csv</code></td><td>Every prediction, actual pair, score, clue, gift rating, final answer, superlative result and the activity log</td></tr>
+  </table>
+  <ul>
+    <li>The host page shows progress and the folder path. <b>💾 Save everything again</b> re-saves after changes (e.g. after removing a photo).</li>
+    <li>Saving runs in the background (about 5–7 minutes for 12 people) and never changes what the real TV shows.</li>
+    <li>It uses Chrome or Edge; without either, only photos and the CSV are saved.</li>
+    <li>Settings: <code>EXPORT_DIR</code> saves somewhere else; <code>AUTO_EXPORT=0</code> only saves when the button is pressed.</li>
+    <li><b>⬇️ Export CSV</b> on the host page also downloads the results straight to the host's phone (finale only).</li>
+  </ul>
+
+  <h2 style="margin-top:22px">13 · Host page reference</h2>
+  <table>
+    <tr><th style="width:18%">Stage</th><th>Controls</th></tr>
+    <tr><td><b>Predict</b></td><td>Progress counts · answer-key health · remove clues · edit superlatives · join link · add / rename / remove people · photos · mark host · release phone login · event name · 🔒 Lock predictions</td></tr>
+    <tr><td><b>Locked</b></td><td>🎁 Start the reveal · Oops, reopen predictions</td></tr>
+    <tr><td><b>Reveal</b></td><td>Pick next / 🎲 Random · 🗳️ Close voting · Reopen voting · 🥁 Reveal · Skip the vote and reveal · enter the real Santa if unknown · TV shows: Reveal / Leaderboard / ⭐ Gifts · Correct / Un-reveal · 📸 snap and remove photos · ✨ Start Wrapped</td></tr>
+    <tr><td><b>Wrapped</b></td><td>◀ Back / Next ▶ · jump to any slide · Delusional Elf on/off · ◀ Back to reveal · 💾 save status and Save everything again · photo wall</td></tr>
+    <tr><td><b>Always</b></td><td>⬇️ Export CSV (finale) · activity log · Danger zone: Reset game, Start fresh with a new group</td></tr>
+  </table>
+</section>
+
+<!-- 14 + 15 -->
+<section>
+  <h2>14 · No spoilers &amp; privacy</h2>
+  <ul>
+    <li><b>The host can play too.</b> The host page never shows the draw or anyone's guesses, only counts like “Answer key: 12/12 known”. Even the answer-key warnings show no names.</li>
+    <li>Each screen only receives what it's allowed to see: your own guesses go to your phone only, and the draw is never sent to anyone until each pair is revealed.</li>
+    <li>Locks and superlative votes stay private until the finale; before that the TV only shows how many people locked a pair.</li>
+    <li>Final answers are hidden while voting is open; only the count shows.</li>
+    <li>Gift ratings only ever show averages, never who gave which score.</li>
+    <li>The CSV export only unlocks in the finale.</li>
+    <li>Gift photos only appear once that gift has been revealed.</li>
+  </ul>
+
+  <h2 style="margin-top:22px">15 · Playing over the internet</h2>
+  <p>Adding <code>--tunnel</code> starts a free Cloudflare quick tunnel, which gives the laptop a temporary public link like
+    <code>https://some-random-words.trycloudflare.com</code>. Phones can then join on Wi-Fi <b>or</b> mobile data, even from another house.</p>
+  <ul>
+    <li>The link prints in the window after a few seconds, and the TV's QR code switches to it by itself.</li>
+    <li>The link is <b>new every time</b> the server restarts, so start it once and leave it running. Everyone needs to rescan after a restart.</li>
+    <li>Anyone with the link can open the game, so use a longer host PIN and have everyone tap their name early.</li>
+    <li>Without <code>--tunnel</code>, phones must be on the same Wi-Fi as the laptop (not a guest network). If Windows Firewall asks, allow <b>Private networks</b>.</li>
+  </ul>
+</section>
+
+<!-- 16 + 17 -->
+<section>
+  <h2>16 · Troubleshooting</h2>
+  <table>
+    <tr><th style="width:36%">Problem</th><th>Fix</th></tr>
+    <tr><td>“Running scripts is disabled” when using npm</td><td>Use <code>node server.js --tunnel</code> instead of <code>npm run party</code>.</td></tr>
+    <tr><td>“Wrong PIN”</td><td>Use the PIN printed in the server window. It's saved with the game, so it only changes if you start with a different <code>HOST_PIN</code> or start a new group without one.</td></tr>
+    <tr><td>“Too many wrong PINs”</td><td>That device is locked out for 5 minutes. Wait, then use the PIN from the window.</td></tr>
+    <tr><td>Phones can't connect</td><td>Check they're on the same Wi-Fi (not a guest network), allow the firewall prompt, or use <code>--tunnel</code>.</td></tr>
+    <tr><td>Internet link stopped working</td><td>The laptop lost internet or restarted. Restart the server and have everyone rescan the new QR code.</td></tr>
+    <tr><td>Someone got logged out</td><td>Host page → their name's ⋯ → <b>Release phone login</b>, then they tap their name again. Their answers are kept.</td></tr>
+    <tr><td>A pairing was wrong</td><td>Tap <b>Correct</b> next to it in the revealed list; scores recalculate.</td></tr>
+    <tr><td>Slides weren't saved as images</td><td>Install Chrome or Edge and Node 22+, then tap <b>Save everything again</b>.</td></tr>
+  </table>
+
+</section>
+<section>
+  <h2>17 · Under the hood</h2>
+  <table>
+    <tr><th style="width:30%">File</th><th>What it does</th></tr>
+    <tr><td><code>server.js</code></td><td>Web server, real-time sync (Socket.IO), host and player actions, per-screen privacy filtering, CSV export, the internet tunnel</td></tr>
+    <tr><td><code>logic.js</code></td><td>Answer key, validation, scoring, final answers, ratings, awards and personalities (pure functions)</td></tr>
+    <tr><td><code>exporter.js</code></td><td>The automatic “save everything” folder, rendered with a headless Chrome/Edge</td></tr>
+    <tr><td><code>public/</code></td><td>The <code>play</code>, <code>host</code> and <code>tv</code> pages, plus <code>js/wrapped.js</code> for the finale slides</td></tr>
+    <tr><td><code>data/</code></td><td>The saved game (<code>game.json</code>), photos and archived games. Never uploaded to GitHub.</td></tr>
+    <tr><td><code>exports/</code></td><td>The auto-saved folders. Never uploaded to GitHub.</td></tr>
+    <tr><td><code>gallery/2026/</code></td><td>The 2026 Wrapped slides and Nik's Wrapped, shown on GitHub</td></tr>
+    <tr><td><code>test/</code></td><td><code>logic.test.js</code> checks the scoring rules; <code>simulate.js</code> rehearses a full game with 12 bot phones</td></tr>
+  </table>
+  <h3>Rehearsing before the party</h3>
+  <pre>$env:DATA_DIR="rehearsal"; $env:HOST_PIN="1234"; $env:PORT="3001"; node server.js
+# in a second window: 12 bot phones play a full game
+node test/simulate.js http://localhost:3001 1234 finale</pre>
+  <p>Watch at <code>http://localhost:3001/tv</code>. Stop part-way with <code>lobby</code>, <code>locked</code> or <code>reveal</code>
+    instead of <code>finale</code>. The rehearsal uses its own data folder, so the real game isn't touched.</p>
+  <footer>Secret Santa Wrapped · github.com/SirNikachu/Secret-Santa-Wrapped</footer>
+</section>
+
+</body>
+</html>
