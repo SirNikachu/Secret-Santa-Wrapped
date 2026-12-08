@@ -28,6 +28,16 @@ const line = (txt, d, cls) => `<div class="line rise ${cls || ''}" style="--d:${
 const faces = (ids, size, d) =>
   `<div class="faces">${ids.map((id, i) => `<div class="face pop" style="--d:${(d || 0) + i * 0.15}s">${avatar(id, size)}<div class="face-name">${esc(SS.name(id))}</div></div>`).join('')}</div>`;
 
+// The extra awards (an older saved game may not have them).
+const A = (w) => w.awards || {};
+
+// One award inside a grid: title, faces (max 4, then "+n"), and a short line.
+function awardCard(title, ids, sub, d, size) {
+  const shown = ids.slice(0, 4);
+  const more = ids.length - shown.length;
+  return `<div class="award rise" style="--d:${d}s"><div class="aw-t">${title}</div>${faces(shown, ids.length > 2 ? 58 : size || 84, d + 0.2)}${more > 0 ? `<div class="aw-more">+${more} more</div>` : ''}<div class="aw-sub">${sub}</div></div>`;
+}
+
 function pairArt(giver, recipient, size, d) {
   return `<div class="pair pop" style="--d:${d || 0}s">
     <div class="face">${avatar(giver, size)}<div class="face-name">${esc(SS.name(giver))}</div></div>
@@ -180,6 +190,16 @@ function buildSlides(view) {
     ${line(quip, 0.8, 'line-big')}
     ${line(`${w.totCorrect} correct of ${w.totEligible} eligible guesses · nobody's own gift counted`, 1.2, 'fine')}`);
 
+  if (A(w).speed) {
+    const sp = A(w).speed;
+    add('speed', 'Speed Demon', `
+      ${kicker('⏱️ Who wasted no time?', 0.1)}
+      <div class="awards two">
+        ${awardCard('⚡ Speed Demon', [sp.first], 'First to lock in their guesses.', 0.4, 170)}
+        ${awardCard('🐢 Last-Minute Larry', [sp.last], `Submitted last${sp.gapMin >= 1 ? `, ${sp.gapMin} min after the first` : ''}.`, 0.9, 170)}
+      </div>`);
+  }
+
   if (w.locks && w.locks.total) {
     add('locks', 'Locks of the night', `
       ${kicker('🔒 Locks of the night', 0.1)}
@@ -202,6 +222,20 @@ function buildSlides(view) {
       ${f.closers.length ? `<div class="lock-groups"><div class="lg rise" style="--d:1.2s"><div class="lg-t">🎯 Best closer${f.closers.length > 1 ? 's' : ''} · +${f.closers[0].net} from final answers</div>${faces(f.closers.map((r) => r.id), 96, 1.4)}</div></div>` : ''}`);
   }
 
+  {
+    const a = A(w);
+    const cards = [];
+    if (a.flipFlopper && a.flipFlopper.length) cards.push(awardCard('🔄 Flip-Flopper', a.flipFlopper.map((r) => r.id), `Changed ${a.flipFlopper[0].changed} final answers from their first guess.`, 0.3 + cards.length * 0.35));
+    if (a.ironWill && a.ironWill.length) cards.push(awardCard('🗿 Iron Will', a.ironWill.map((r) => r.id), 'Never once changed their mind.', 0.3 + cards.length * 0.35));
+    if (a.talkedOut && a.talkedOut.length) cards.push(awardCard('🤦 Talked Yourself Out Of It', a.talkedOut.map((r) => r.id), `Had it right, then switched ${plural(a.talkedOut[0].talkedOut, 'time')}.`, 0.3 + cards.length * 0.35));
+    if (a.bestSwitch && a.bestSwitch.length) cards.push(awardCard('🧠 Best Switch', a.bestSwitch.map((r) => r.id), `Switched to the right answer ${plural(a.bestSwitch[0].goodSwitch, 'time')}.`, 0.3 + cards.length * 0.35));
+    if (cards.length) {
+      add('mind', 'Mind games', `
+        ${kicker('🧠 Mind games: the final answers', 0.1)}
+        <div class="awards ${['', 'two', 'two', 'three', 'four'][cards.length]}">${cards.join('')}</div>`);
+    }
+  }
+
   if (w.masterDetective.length) {
     const top = w.masterDetective;
     add('detective', 'Master Detective', `
@@ -218,6 +252,15 @@ function buildSlides(view) {
       ${faces(hs.map((r) => r.id), hs.length > 2 ? 150 : 220, 0.4)}
       ${big(`${hs[0].best} in a row`, 0.9, 'mid')}
       ${line(hs.length > 1 ? 'Nobody could cool them down.' : 'Correct, correct, correct… unstoppable.', 1.2)}`);
+  }
+
+  if (A(w).comeback && A(w).comeback.length) {
+    const cb = A(w).comeback.slice(0, 4);
+    add('comeback', 'Comeback Kid', `
+      ${kicker('📈 Comeback Kid', 0.1)}
+      ${faces(cb.map((r) => r.id), cb.length > 2 ? 150 : 220, 0.4)}
+      ${big(`#${cb[0].from} → #${cb[0].to}`, 0.9, 'mid')}
+      ${line(`Climbed ${plural(cb[0].climb, 'place')} up the leaderboard during the reveal. Never count them out.`, 1.2)}`);
   }
 
   if (w.usualSuspect.length) {
@@ -271,6 +314,17 @@ function buildSlides(view) {
       ${line(`Zero gifts. It was actually ${esc(SS.name(mw.actual))}.`, 1.2)}`);
   }
 
+  if (A(w).clues) {
+    const { giveaway: gv, herring: hr } = A(w).clues;
+    const clueCard = (title, c, sub, d) => `<div class="award clue-card rise" style="--d:${d}s"><div class="aw-t">${title}</div><div class="clue-q">“${esc(c.text)}”</div>${pairArt(c.giver, c.recipient, 70, d + 0.3)}<div class="aw-sub">${sub}</div></div>`;
+    add('clues', 'Clues', `
+      ${kicker('💬 The anonymous clues', 0.1)}
+      <div class="awards two">
+        ${clueCard('🎯 Dead Giveaway', gv, `${gv.right} of ${gv.of} figured it out.`, 0.4)}
+        ${clueCard('🐟 Red Herring', hr, `Only ${hr.right} of ${hr.of} saw through it.`, 1)}
+      </div>`);
+  }
+
   if (view.settings.showElf && w.delusionalElf.length && w.board.length > 1 && w.delusionalElf.length < w.board.length) {
     const e = w.delusionalElf.slice(0, 4);
     add('elf', 'Delusional Elf', `
@@ -283,7 +337,7 @@ function buildSlides(view) {
   if (w.superlatives && w.superlatives.length) {
     add('supers', 'Superlatives', `
       ${kicker('🏆 The group has voted', 0.1)}
-      <div class="sups">${w.superlatives.slice(0, 6).map((sp, k) => `<div class="sup-row rise" style="--d:${0.4 + k * 0.5}s">
+      <div class="sups${w.superlatives.length > 4 ? ' dense' : ''}">${w.superlatives.slice(0, 6).map((sp, k) => `<div class="sup-row rise" style="--d:${0.4 + k * 0.5}s">
         <div class="sup-q">${esc(sp.text)}</div>
         <div class="sup-w">${sp.winners.slice(0, 3).map((x) => `<div class="face">${avatar(x.id, 84)}<div class="face-name">${esc(SS.name(x.id))}</div></div>`).join('')}</div>
         <div class="sup-n">${sp.winners[0].count}<small>/${sp.total}</small></div></div>`).join('')}</div>`, 'wide');
@@ -309,6 +363,14 @@ function buildSlides(view) {
       ${network(w)}`, 'wide');
   }
 
+  if (A(w).swaps && A(w).swaps.length) {
+    const sw = A(w).swaps.slice(0, 3);
+    add('swap', 'Gift Swap', `
+      ${kicker('🤝 Gift Swap', 0.1)}
+      <div class="pairs">${sw.map((x, k) => `<div class="pair pop" style="--d:${0.4 + k * 0.2}s"><div class="face">${avatar(x.a, sw.length > 1 ? 130 : 200)}<div class="face-name">${esc(SS.name(x.a))}</div></div><div class="arrow display">⇄🎁</div><div class="face">${avatar(x.b, sw.length > 1 ? 130 : 200)}<div class="face-name">${esc(SS.name(x.b))}</div></div></div>`).join('')}</div>
+      ${line(sw.length > 1 ? `${sw.length} pairs drew each other. What are the odds?` : `${esc(SS.name(sw[0].a))} and ${esc(SS.name(sw[0].b))} were each other's Secret Santa. What are the odds?`, 1.1, 'line-big')}`);
+  }
+
   if (w.bestGift && w.bestGift.length) {
     const bg = w.bestGift.slice(0, 3);
     add('bestgift', 'Gift of the Year', `
@@ -327,6 +389,21 @@ function buildSlides(view) {
   add('board', 'Final leaderboard', `
     ${kicker('🏆 Final leaderboard', 0.1)}
     ${leaderboardHtml(w.board, w.nonSubmitters, `Points = correct guesses (max ${w.maxScore}, your own gift never counts) + 1 for a lock that hit, −1 for a lock that missed, ±1 for each final answer (🗳️)`)}`, 'wide');
+
+  {
+    const a = A(w);
+    const cards = [];
+    if (a.paparazzi && a.paparazzi.length) cards.push(awardCard('📸 Paparazzi', a.paparazzi.map((r) => r.id), `Snapped ${plural(a.paparazzi[0].n, 'gift photo')}.`, 0.3 + cards.length * 0.4, 130));
+    if (a.reactions) {
+      cards.push(awardCard('🔊 Most Hyped', a.reactions.top.map((r) => r.id), `Sent ${plural(a.reactions.top[0].n, 'reaction')} to the TV.`, 0.3 + cards.length * 0.4, 130));
+      cards.push(`<div class="award rise" style="--d:${0.3 + cards.length * 0.4}s"><div class="aw-t">Reaction of the night</div><div class="aw-emoji pop" style="--d:${0.6 + cards.length * 0.4}s">${esc(a.reactions.emoji)}</div><div class="aw-sub">${a.reactions.emojiCount} of ${a.reactions.total} reactions</div></div>`);
+    }
+    if (cards.length) {
+      add('party', 'Party stats', `
+        ${kicker('🎉 Party stats', 0.1)}
+        <div class="awards ${cards.length === 3 ? 'three' : 'two'}">${cards.join('')}</div>`);
+    }
+  }
 
   const pics = pickCollage(view.openings || []);
   if (pics.length) {

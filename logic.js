@@ -219,6 +219,140 @@ const pickMin = (rows, key) => {
   return rows.filter((r) => r[key] === worst);
 };
 
+/**
+ * Extra finale awards. Each is null (or an empty list) when there isn't enough to say,
+ * so its slide is skipped. All based on revealed pairs and competitors only.
+ */
+function extraAwards(state, revealed, giverOf, board) {
+  const comps = competitors(state);
+  const finals = state.finals || {};
+  const preds = state.predictions || {};
+  const out = {};
+
+  // Mind games: final answers compared with first guesses.
+  const mind = comps.map((p) => {
+    let cast = 0, changed = 0, talkedOut = 0, goodSwitch = 0;
+    for (const r of revealed) {
+      const g = giverOf[r];
+      const v = finals[r] ? finals[r][p] : null;
+      if (!v || g === p) continue;
+      cast++;
+      const first = preds[p] ? preds[p][r] : null;
+      if (first !== v) {
+        changed++;
+        if (first === g && v !== g) talkedOut++;
+        if (first !== g && v === g) goodSwitch++;
+      }
+    }
+    return { id: p, cast, changed, talkedOut, goodSwitch };
+  });
+  const voted = mind.filter((m) => m.cast > 0);
+  out.flipFlopper = pickMax(voted, 'changed').filter((m) => m.changed >= 2);
+  out.ironWill = voted.filter((m) => m.cast >= 3 && m.changed === 0);
+  out.talkedOut = pickMax(voted, 'talkedOut').filter((m) => m.talkedOut >= 1);
+  out.bestSwitch = pickMax(voted, 'goodSwitch').filter((m) => m.goodSwitch >= 1);
+
+  // Comeback Kid: biggest climb from their lowest rank (after 2+ reveals) to the final rank.
+  if (revealed.length >= 4 && board.length >= 3) {
+    const finalRank = Object.fromEntries(board.map((r) => [r.id, r.rank]));
+    const worst = {};
+    for (let k = 2; k < revealed.length; k++) {
+      for (const r of scoreboard(state, revealed.slice(0, k), giverOf)) worst[r.id] = Math.max(worst[r.id] || 0, r.rank);
+    }
+    const climbs = board.map((r) => ({ id: r.id, from: worst[r.id] || r.rank, to: finalRank[r.id], climb: (worst[r.id] || r.rank) - finalRank[r.id] }));
+    out.comeback = pickMax(climbs, 'climb').filter((c) => c.climb >= 2);
+  } else out.comeback = [];
+
+  // Speed Demon / Last-Minute: first and last to submit guesses.
+  const subs = comps.filter((p) => state.submitted && state.submitted[p]).map((p) => ({ id: p, t: Date.parse(state.submitted[p]) })).filter((x) => !isNaN(x.t));
+  if (subs.length >= 3) {
+    subs.sort((a, b) => a.t - b.t);
+    out.speed = { first: subs[0].id, last: subs[subs.length - 1].id, gapMin: Math.round((subs[subs.length - 1].t - subs[0].t) / 60000) };
+  } else out.speed = null;
+
+  // Clues: which anonymous clue gave it away, and which fooled the room.
+  const clueRows = [];
+  for (const r of revealed) {
+    const g = giverOf[r];
+    const h = state.hints && state.hints[g];
+    if (!h || !h.text) continue;
+    const ps = pairStats(state, r, giverOf);
+    if (!ps.eligibleVoters) continue;
+    clueRows.push({ giver: g, recipient: r, text: h.text, right: ps.correctCount, of: ps.eligibleVoters, share: ps.correctCount / ps.eligibleVoters });
+  }
+  if (clueRows.length >= 2) {
+    const give = pickMax(clueRows, 'share')[0];
+    const herring = pickMin(clueRows, 'share')[0];
+    out.clues = give.share > herring.share ? { giveaway: give, herring } : null;
+  } else out.clues = null;
+
+  // Paparazzi: most gift-opening photos taken.
+  const shots = {};
+  for (const o of state.openings || []) if (o.by && state.participants.some((p) => p.id === o.by)) shots[o.by] = (shots[o.by] || 0) + 1;
+  const shotRows = Object.entries(shots).map(([id, n]) => ({ id, n }));
+  // Needs 3+ photos in all and a top snapper with 2+, so a pile of one-photo ties never wins.
+  const shotTop = pickMax(shotRows, 'n');
+  out.paparazzi = shotRows.reduce((s, x) => s + x.n, 0) >= 3 && shotTop.length && shotTop[0].n >= 2 ? shotTop : [];
+
+  // Reactions: the most hyped-up person and the favourite emoji.
+  const rc = state.reactCounts || {};
+  const perPerson = Object.entries(rc).map(([id, m]) => ({ id, n: Object.values(m).reduce((a, b) => a + b, 0) })).filter((x) => state.participants.some((p) => p.id === x.id));
+  const total = perPerson.reduce((s, x) => s + x.n, 0);
+  if (total >= 5) {
+    const byEmoji = {};
+    for (const m of Object.values(rc)) for (const [e, n] of Object.entries(m)) byEmoji[e] = (byEmoji[e] || 0) + n;
+    const fav = Object.entries(byEmoji).sort((a, b) => b[1] - a[1])[0];
+    out.reactions = { total, top: pickMax(perPerson, 'n'), emoji: fav[0], emojiCount: fav[1] };
+  } else out.reactions = null;
+
+  // Gift Swap: two people who were each other's Santa.
+  const swaps = [];
+  for (const r of revealed) {
+    const g = giverOf[r];
+    if (g && giverOf[g] === r && r < g) swaps.push({ a: g, b: r });
+  }
+  out.swaps = swaps;
+  return out;
+}
+
+/** Personal extras: detective twin, nemesis, and who suspected you most. */
+function personalExtras(state, p, giverOf) {
+  const comps = competitors(state);
+  const preds = state.predictions || {};
+  const mine = preds[p] || {};
+  let twin = null;
+  if (comps.includes(p)) {
+    for (const o of comps) {
+      if (o === p) continue;
+      const theirs = preds[o] || {};
+      let same = 0, both = 0;
+      for (const r of Object.keys(mine)) {
+        if (r === p || r === o || !theirs[r]) continue;
+        both++;
+        if (theirs[r] === mine[r]) same++;
+      }
+      if (both && same >= 2 && (!twin || same > twin.same)) twin = { id: o, same, of: both };
+    }
+  }
+  // Nemesis: your closest rival on the final leaderboard (just ahead of you; if you won, the runner-up).
+  let nemesis = null;
+  const board = scoreboard(state, Object.keys(giverOf), giverOf);
+  const me = board.find((r) => r.id === p);
+  if (me && board.length >= 2) {
+    const ahead = board.filter((r) => r.id !== p && r.points >= me.points).sort((a, b) => a.points - b.points)[0];
+    const behind = board.filter((r) => r.id !== p && r.points <= me.points).sort((a, b) => b.points - a.points)[0];
+    const pick = me.rank === 1 ? behind : ahead;
+    if (pick) nemesis = { id: pick.id, gap: Math.abs(pick.points - me.points), ahead: pick.points > me.points, tied: pick.points === me.points };
+  }
+  // Suspects: everyone who named me as a Santa, and for whom (one guess each, by the rules).
+  const suspects = [];
+  for (const o of comps) {
+    if (o === p) continue;
+    for (const [r, g] of Object.entries(preds[o] || {})) if (g === p && r !== o && r in giverOf) suspects.push({ id: o, recipient: r, right: giverOf[r] === p });
+  }
+  return { twin, nemesis, suspects };
+}
+
 /** Everything the Wrapped finale needs, computed over revealed pairs only. */
 function wrapped(state) {
   const { giverOf: fullKey } = answerKey(state);
@@ -314,6 +448,7 @@ function wrapped(state) {
 
   return {
     finals,
+    awards: extraAwards(state, revealed, giverOf, board),
     revealedCount: revealed.length,
     total: state.participants.length,
     maxScore: Math.max(0, revealed.length - 1),
@@ -383,6 +518,8 @@ function personal(state, p) {
     guessedMySanta: mySanta ? preds[p] === mySanta : false,
     mySantaCaughtBy: mySantaPair ? mySantaPair.correctCount : 0,
     mySantaOf: mySantaPair ? mySantaPair.eligibleVoters : 0,
+    // Twin, nemesis and suspects show other players' guesses, so they wait for the finale.
+    ...(state.phase === 'finale' ? personalExtras(state, p, w.giverOf) : { twin: null, nemesis: null, suspects: [] }),
   };
 }
 
@@ -525,6 +662,8 @@ module.exports = {
   scoreboard,
   pairStats,
   finalStats,
+  extraAwards,
+  personalExtras,
   cycles,
   wrapped,
   personal,

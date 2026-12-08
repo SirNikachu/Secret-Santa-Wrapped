@@ -77,8 +77,9 @@ public link like `https://some-random-words.trycloudflare.com`. Phones can join 
      The person opening the gift also gets their photo in their personal Wrapped.
 7. **✨ Start Secret Santa Wrapped**, then press **Next ▶** on the host phone to step through the slides.
    At the same time, everyone's phone plays their own personal Wrapped story: score, rank, lock result,
-   **detective personality**, their Santa, how their gift was rated (and its rank), how the gift they got was rated,
-   superlatives they won, and a scorecard with **📸 Save as image**
+   **detective personality**, 😤 their nemesis (closest rival on the leaderboard), 👯 their detective twin
+   (most guesses in common), their Santa, how their gift was rated (and its rank), how the gift they got was rated,
+   🙈 who suspected them (and for whose gift), superlatives they won, and a scorecard with **📸 Save as image**
    (shares or downloads a 1080×1920 PNG).
 8. **💾 Everything is saved automatically.** A few seconds after the finale starts, the laptop saves one folder,
    `exports/<event name> (<date>)/`, containing:
@@ -133,15 +134,23 @@ whole draw, and the host only has to press Reveal.
 
 ## Wrapped slides
 
-Intro → total guesses → group accuracy → 🔒 Locks of the night → 🗳️ Final answers (accuracy, mind-changers,
-best closers) → 🔎 Master Detective → 🔥 Hottest streak →
+Intro → total guesses → group accuracy → ⏱️ Speed Demon & Last-Minute Larry → 🔒 Locks of the night →
+🗳️ Final answers (accuracy, mind-changers, best closers) → 🧠 Mind games (🔄 Flip-Flopper, 🗿 Iron Will,
+🤦 Talked Yourself Out Of It, 🧠 Best Switch) → 🔎 Master Detective → 🔥 Hottest streak → 📈 Comeback Kid →
 🕵️ Usual Suspect → 🐝 Christmas Hive Mind → 🕶️ Secret Agent → 🌀 Plot Twist → ❌ Most common wrong guess
-(when different from Plot Twist) → 🧝 Delusional Elf (host can switch it off) → 🏆 Superlatives →
-🧠 Detective personalities → 🔥 heatmap → 🎄 gift network → 🎁 Gift of the Year (best-rated gift) →
-⭐ gift ratings leaderboard → 🏆 final leaderboard → 📸 The unwrapping
+(when different from Plot Twist) → 💬 The anonymous clues (🎯 Dead Giveaway, 🐟 Red Herring) →
+🧝 Delusional Elf (host can switch it off) → 🏆 Superlatives →
+🧠 Detective personalities → 🔥 heatmap → 🎄 gift network → 🤝 Gift swap (two people who drew each other) →
+🎁 Gift of the Year (best-rated gift) → ⭐ gift ratings leaderboard → 🏆 final leaderboard →
+🎉 Party stats (📸 Paparazzi, 📣 Most Hyped, reaction of the night) → 📸 The unwrapping
 (gift-opening photo collage) → outro.
 
-Slides with nothing to show (no locks, no votes, no 3+ streak) are skipped automatically.
+Slides with nothing to show (no locks, no votes, no 3+ streak, no clues, under 5 reactions…) are skipped automatically.
+Reactions are counted from the moment the game starts; older saved games simply skip that award.
+
+**Default superlatives** (a new game starts with these six; edit them on the host page):
+most likely to regift · worst at keeping a secret · most likely to show up late to the gift exchange ·
+most likely to spend over the limit · best gift wrapper · most competitive about this game.
 
 **Detective personalities** (first match wins): 🔎 Profiler (60%+ right) · 🎯 Sharpshooter (lock hit) ·
 🔥 Hot Hand (3+ streak) · 🐝 Hive Mind (mostly picked the group favourite) · 🧶 Conspiracy Theorist

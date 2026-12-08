@@ -472,8 +472,16 @@ function storyCards(s, me) {
       cards.push({ t: net > 0 ? T[1] : T[7], html: `<div class="kick">🗳️ Your final answers</div><div class="display giant">${net >= 0 ? '+' : '−'}${Math.abs(net)}</div><div class="text">${P.finalRight} right, ${P.finalWrong} wrong after watching the gifts get opened. ${net > 0 ? 'Cool under pressure. 😎' : net < 0 ? 'Second-guessing yourself was a choice. 😅' : 'Perfectly balanced.'}</div>` });
     }
     const tied = s.wrapped.board.filter((r) => r.rank === P.rank).length > 1;
-    const flavour = P.rank === 1 ? 'Top of the class. 🏆' : P.rank <= 3 ? 'Podium finish. 🥉' : P.rank > P.players / 2 ? "Santa's secrets were safe with you." : 'Solidly suspicious.';
+    const flavour = P.rank === 1 ? 'Top of the class. 🏆' : P.rank <= 3 ? `Podium finish. ${P.rank === 2 ? '🥈' : '🥉'}` : P.rank > P.players / 2 ? "Santa's secrets were safe with you." : 'Solidly suspicious.';
     cards.push({ t: T[3], html: `<div class="kick">Your rank</div><div class="display giant">#${P.rank}</div><div class="text">of ${P.players} players${tied ? ' (tied)' : ''}. ${flavour}</div>` });
+    if (P.nemesis) {
+      const n = P.nemesis;
+      const txt = n.tied ? `You finished level on points. Settle it next year.` : n.ahead ? `beat you by ${n.gap} point${n.gap === 1 ? '' : 's'}. So close.` : `was right behind you, just ${n.gap} point${n.gap === 1 ? '' : 's'} off.`;
+      cards.push({ t: T[7], html: `<div class="kick">😤 Your nemesis</div>${avatar(n.id, 150, 'pop')}<div class="display">${esc(SS.name(n.id))}</div><div class="text">${n.tied ? '' : esc(SS.name(n.id)) + ' '}${txt}</div>` });
+    }
+    if (P.twin) {
+      cards.push({ t: T[1], html: `<div class="kick">👯 Your detective twin</div>${avatar(P.twin.id, 150, 'pop')}<div class="display">${esc(SS.name(P.twin.id))}</div><div class="text">You made ${P.twin.same} of the same guesses (out of ${P.twin.of}). Great minds… or copycats?</div>` });
+    }
     if (P.lock && P.lock.result !== 'pending') {
       const win = P.lock.result === 'win';
       cards.push({ t: win ? T[1] : T[7], html: `<div class="kick">🔒 Your lock of the night</div><div class="text">You bet it all that ${P.lock.recipient === me.id ? 'your' : esc(SS.name(P.lock.recipient)) + "'s"} Santa was…</div>${P.lock.guess ? avatar(P.lock.guess, 150, 'pop') : ''}<div class="display">${P.lock.guess ? esc(SS.name(P.lock.guess)) : '?'}</div><div class="display" style="font-size:2.6rem">${win ? 'NAILED IT. +2' : 'Nope. −1 💥'}</div>` });
@@ -501,7 +509,16 @@ function storyCards(s, me) {
     cards.push({ t: T[7], html: `<div class="kick">📸 Caught on camera</div><img class="story-photo pop" src="${esc(myPhoto.url)}" alt="You opening your gift"><div class="text">You, opening ${P.mySanta ? esc(SS.name(P.mySanta)) + "'s" : 'your'} gift.</div>` });
   }
   const sq = P.suspectedBy === 0 ? 'Nobody suspected you once. Suspiciously innocent.' : P.suspectedBy >= 4 ? 'People clearly think you are up to something.' : 'Under mild suspicion.';
-  cards.push({ t: T[4], html: `<div class="kick">You were suspected</div><div class="display giant">${P.suspectedBy}×</div><div class="text">${sq}</div>` });
+  // Who suspected you: everyone who guessed you were a Santa, and for whose gift.
+  if (P.suspects && P.suspects.length) {
+    // Right guesses first, so the ones who caught you are always on screen.
+    const sb = [...P.suspects].sort((a, b) => b.right - a.right).slice(0, 6);
+    const caught = P.suspects.filter((x) => x.right).length;
+    cards.push({ t: T[4], html: `<div class="kick">🙈 Who suspected you</div><div class="display">${P.suspects.length === 1 ? '1 person' : P.suspects.length + ' people'} thought you were a Santa</div>
+      <div class="sus-list">${sb.map((x) => `<div class="sus-row">${avatar(x.id, 40)}<span>${esc(SS.name(x.id))} said you gave <b>${esc(x.recipient === me.id ? 'yourself' : SS.name(x.recipient))}</b>'s gift ${x.right ? '✅' : '❌'}</span></div>`).join('')}${P.suspects.length > sb.length ? `<div class="sus-more">+${P.suspects.length - sb.length} more</div>` : ''}</div>
+      <div class="text">${caught ? `${caught} of them caught you red-handed.` : 'And every one of them was wrong. 😇'}</div>` });
+  }
+  if (!(P.suspects && P.suspects.length)) cards.push({ t: T[4], html: `<div class="kick">You were suspected</div><div class="display giant">${P.suspectedBy}×</div><div class="text">${sq}</div>` });
   if (P.superlativesWon.length) {
     cards.push({ t: T[3], html: `<div class="kick">🏆 The group has spoken</div><div class="text">You were voted</div>${P.superlativesWon.map((t) => `<div class="display" style="font-size:2.4rem">${esc(t)}</div>`).join('')}` });
   }

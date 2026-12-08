@@ -20,7 +20,14 @@ const PHOTO_DIR = path.join(DATA_DIR, 'photos');
 const STATE_FILE = path.join(DATA_DIR, 'game.json');
 fs.mkdirSync(PHOTO_DIR, { recursive: true });
 
-const DEFAULT_SUPERLATIVES = ['Most likely to regift', 'Worst at keeping a secret', 'Most likely to show up late to the gift exchange'];
+const DEFAULT_SUPERLATIVES = [
+  'Most likely to regift',
+  'Worst at keeping a secret',
+  'Most likely to show up late to the gift exchange',
+  'Most likely to spend over the limit',
+  'Best gift wrapper',
+  'Most competitive about this game',
+];
 const REACTIONS = ['😱', '🎯', '🤡', '🔥', '😂', '👀', '🎉', '💀'];
 const MAX_PLAYERS = 40;
 
@@ -52,6 +59,7 @@ function freshGame(participants) {
     supVotes: {}, // playerId -> { promptId: personId }
     ratings: {}, // recipientId -> { raterId: 1..10 }  gift stars; only averages are ever shown
     finals: {}, // recipientId -> { playerId: suspectedGiverId }  final answers cast while that gift is opened (+1 / -1)
+    reactCounts: {}, // playerId -> { emoji: count }  live reactions, for the Wrapped party stats
     openings: [], // [{ id, recipient, by, url, at }]  gift-opening photos, public once that gift is revealed
   };
 }
@@ -70,6 +78,7 @@ state.supVotes ||= {};
 state.openings ||= [];
 state.ratings ||= {};
 state.finals ||= {};
+state.reactCounts ||= {};
 state.superlatives ||= DEFAULT_SUPERLATIVES.map((text) => ({ id: newId(), text }));
 
 let saveTimer = null;
@@ -516,6 +525,9 @@ io.on('connection', (socket) => {
     socket.data.reacts = (socket.data.reacts || []).filter((t) => now - t < 3000);
     if (socket.data.reacts.length >= 6) return;
     socket.data.reacts.push(now);
+    const rc = (state.reactCounts[me.id] ||= {});
+    rc[e] = (rc[e] || 0) + 1;
+    save(); // counted quietly (no broadcast), shown in the Wrapped party stats
     io.to('tv').emit('react', { e, id: me.id });
   });
 

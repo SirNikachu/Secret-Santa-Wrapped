@@ -135,4 +135,26 @@ assert.deepStrictEqual([fsB.cast, fsB.correctCount, fsB.changed], [1, 1, 1], 'B 
 assert.strictEqual(L.wrapped(state).finals.cast, 2);
 state.finals = {};
 
+// Extra awards. B's first guess for B was C; switching to A (the real Santa) is a Best Switch.
+state.finals = { B: { B: 'A' } };
+const aw = L.wrapped(state).awards;
+assert.deepStrictEqual(aw.bestSwitch.map((x) => x.id), ['B'], 'best switch');
+assert.strictEqual(aw.talkedOut.length, 0);
+assert.strictEqual(aw.swaps.length, 1, 'A and B were each other\'s Santa');
+assert.strictEqual(aw.speed, null, 'speed needs 3+ submitters');
+assert.strictEqual(aw.reactions, null, 'no reactions counted');
+state.reactCounts = { A: { '🔥': 4 }, B: { '😂': 2 } };
+assert.deepStrictEqual([L.wrapped(state).awards.reactions.emoji, L.wrapped(state).awards.reactions.top[0].id], ['🔥', 'A']);
+// Personal extras only in the finale (they show other players' guesses).
+assert.strictEqual(L.personal(state, 'A').nemesis, null, 'hidden before the finale');
+state.phase = 'finale';
+const pA = L.personal(state, 'A');
+assert.deepStrictEqual(pA.nemesis, { id: 'B', gap: pA.points - L.personal(state, 'B').points, ahead: false, tied: false }, 'winner gets the runner-up');
+assert.deepStrictEqual(pA.suspects, [{ id: 'B', recipient: 'E', right: false }], 'B guessed A gave E\'s gift');
+assert.strictEqual(pA.twin, null, 'A and B never agreed');
+assert.strictEqual(typeof pA.suspectedBy, 'number', 'old suspected count untouched');
+state.finals = {};
+state.reactCounts = {};
+delete state.phase;
+
 console.log('logic tests passed ✔');

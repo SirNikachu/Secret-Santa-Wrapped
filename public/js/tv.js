@@ -350,7 +350,7 @@ function finale(s) {
     const dots = `<div class="progress-dots" style="color:${Wrapped.THEMES[i % Wrapped.THEMES.length].fg}">${slides.map((_, k) => `<span class="${k <= i ? 'on' : ''}"></span>`).join('')}</div>`;
     return slides[i].html.replace('<section class="slide', `${dots}<section class="slide`);
   }, () => {
-    if (['detective', 'hive', 'outro', 'board', 'photos'].includes(slides[i].key)) setTimeout(() => confetti(240), 900);
+    if (['detective', 'hive', 'outro', 'board', 'photos', 'comeback', 'swap', 'party'].includes(slides[i].key)) setTimeout(() => confetti(240), 900);
     if (['twist', 'agent'].includes(slides[i].key)) SS.sound.drumroll(1.6);
   });
 }
